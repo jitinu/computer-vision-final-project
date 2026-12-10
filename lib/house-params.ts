@@ -42,6 +42,8 @@ export interface HouseParams {
   privacyHedge: boolean;
   chimney: boolean;
   shutters: boolean;
+  /** Modern default: dark render panels with stone cladding accents. */
+  modernPanels: boolean;
   drivers: Driver[];
 }
 
@@ -97,11 +99,13 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
   const style: Style = a.style ?? "modern";
   const roof = STYLE_ROOF[style];
   const shutters = style === "colonial";
-  const chimney = style === "colonial" || style === "cabin";
+  const chimney = style !== "minimalist";
   drivers.push({
     input: "Style",
     value: labelOf(STYLES, style)!,
-    effect: `${ROOF_LABEL[roof]}${shutters ? ", window shutters" : ""}${chimney ? ", chimney" : ""}`,
+    effect: `${ROOF_LABEL[roof]}${shutters ? ", window shutters" : ""}${
+      style === "modern" ? ", stone column, cantilevered slabs and floor-to-ceiling glass" : chimney ? ", chimney" : ""
+    }`,
     source: src(a.style),
   });
 
@@ -109,10 +113,11 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
   if (a.material && a.material !== "auto") {
     wallTexture = a.material === "wood" ? (style === "cabin" ? "logs" : "siding") : a.material;
   }
+  const modernPanels = style === "modern" && (!a.material || a.material === "auto");
   drivers.push({
     input: "Material",
     value: a.material && a.material !== "auto" ? a.material : "Match style",
-    effect: TEXTURE_LABEL[wallTexture],
+    effect: modernPanels ? "dark render panels with natural stone cladding" : TEXTURE_LABEL[wallTexture],
     source: a.material && a.material !== "auto" ? "questionnaire" : "default",
   });
 
@@ -121,7 +126,7 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
   drivers.push({
     input: "Color palette",
     value: labelOf(PALETTES, paletteId)!,
-    effect: "wall, roof, trim, door and accent colors",
+    effect: style === "modern" ? "facade, slab, door and accent colors" : "wall, roof, trim, door and accent colors",
     source: src(a.palette),
   });
 
@@ -175,10 +180,10 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
 
   const setting = a.setting ?? "suburb";
   const settingEffect: Record<Setting, string> = {
-    beach: "sand ground, ocean and palm trees",
-    forest: "pine forest surroundings",
-    city: "street and city blocks nearby",
-    suburb: "lawn, street and neighboring houses",
+    beach: "beach backdrop, sand and palm trees",
+    forest: "woodland backdrop and pine trees",
+    city: "city street backdrop, sidewalk and street trees",
+    suburb: "garden backdrop, lawn, street and trees",
   };
   drivers.push({
     input: "Setting",
@@ -249,6 +254,7 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
     privacyHedge,
     chimney,
     shutters,
+    modernPanels,
     drivers,
   };
 }

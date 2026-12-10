@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { StepGate } from "@/components/StepGate";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { suggestStyle } from "@/lib/house-params";
@@ -70,7 +70,7 @@ function Card({ selected, onClick, title, description, children }: { selected: b
 
 export default function QuestionnairePage() {
   const router = useRouter();
-  const { answers, updateAnswers, hydrated } = useHouse();
+  const { answers, updateAnswers, hydrated, detection } = useHouse();
   const [i, setI] = useState(0);
   const step = STEPS[i];
   const isLast = i === STEPS.length - 1;
@@ -81,6 +81,16 @@ export default function QuestionnairePage() {
     updateAnswers({ features: answers.features.includes(f) ? answers.features.filter((x) => x !== f) : [...answers.features, f] });
 
   if (!hydrated) return null;
+  if (!detection?.is_house) {
+    return (
+      <StepGate
+        title="Draw your house first"
+        body="The questions unlock once the detector confirms your drawing is a house."
+        href="/detect"
+        cta="Go to the drawing pad"
+      />
+    );
+  }
 
   return (
     <div className="mx-auto max-w-3xl px-5 py-10">
@@ -269,10 +279,10 @@ export default function QuestionnairePage() {
           {isLast ? (
             <button
               type="button"
-              onClick={() => router.push("/detect")}
+              onClick={() => router.push("/house")}
               className="rounded-full bg-neutral-900 px-6 py-2.5 text-sm font-medium text-white hover:bg-neutral-700"
             >
-              Continue to image upload
+              Generate my 3D house
             </button>
           ) : (
             <button
@@ -286,14 +296,6 @@ export default function QuestionnairePage() {
           )}
         </div>
       </div>
-      {isLast && (
-        <p className="mt-6 text-right text-sm text-neutral-500">
-          No image handy?{" "}
-          <Link href="/house" className="underline">
-            Go straight to the 3D house
-          </Link>
-        </p>
-      )}
     </div>
   );
 }

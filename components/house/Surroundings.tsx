@@ -1,178 +1,169 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import * as THREE from "three";
 import type { HouseParams } from "@/lib/house-params";
 import { seeded } from "@/lib/textures";
-import { Bush, Conifer, Palm, RoundTree } from "./Nature";
+import { TBox, TEXTURE_SETS, useMats, type TextureKey } from "./materials";
+import { Vegetation, type PlantKind, type PlantSpec } from "./Vegetation";
 
-export const GROUND: Record<HouseParams["setting"], string> = {
-  beach: "#e3cf9f",
-  forest: "#56743f",
-  city: "#8d8f8c",
-  suburb: "#7fae5a",
+const GROUND: Record<HouseParams["setting"], TextureKey> = {
+  beach: "sand",
+  forest: "forest",
+  city: "grass",
+  suburb: "grass",
 };
 
-export const FOG: Record<HouseParams["setting"], string> = {
-  beach: "#cfe6f5",
-  forest: "#bccdb8",
-  city: "#c9ced4",
-  suburb: "#d4e5f2",
-};
+const RADIUS = 70;
 
-function ring(rand: () => number, n: number, rMin: number, rMax: number, accept: (x: number, z: number) => boolean = () => true) {
-  const out: [number, number, number][] = [];
-  let guard = 0;
-  while (out.length < n && guard++ < n * 20) {
-    const a = rand() * Math.PI * 2;
-    const r = rMin + rand() * (rMax - rMin);
-    const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    if (accept(x, z)) out.push([x, z, 0.8 + rand() * 0.5]);
-  }
-  return out;
+/** Large textured ground disc that fades out so it blends into the blurred HDRI backdrop. */
+function Ground({ kind }: { kind: TextureKey }) {
+  const { textures } = useMats();
+  const mat = useMemo(() => {
+    const rep = (RADIUS * 2) / TEXTURE_SETS[kind].tile;
+    const clone = (t: THREE.Texture) => {
+      const c = t.clone();
+      c.repeat.set(rep, rep);
+      c.needsUpdate = true;
+      return c;
+    };
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const g = c.getContext("2d")!;
+    const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    grad.addColorStop(0, "#fff");
+    grad.addColorStop(0.5, "#fff");
+    grad.addColorStop(1, "#000");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 256, 256);
+    const alpha = new THREE.CanvasTexture(c);
+    const t = textures[kind];
+    return new THREE.MeshStandardMaterial({
+      map: clone(t.map),
+      normalMap: clone(t.normalMap),
+      roughnessMap: clone(t.roughnessMap),
+      alphaMap: alpha,
+      transparent: true,
+      depthWrite: false,
+      color: kind === "grass" ? "#c9d6b0" : "#ffffff",
+    });
+  }, [kind, textures]);
+  useEffect(
+    () => () => {
+      mat.map?.dispose();
+      mat.normalMap?.dispose();
+      mat.roughnessMap?.dispose();
+      mat.alphaMap?.dispose();
+      mat.dispose();
+    },
+    [mat],
+  );
+  return (
+    <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow material={mat} renderOrder={-1}>
+      <circleGeometry args={[RADIUS, 96]} />
+    </mesh>
+  );
 }
 
-function Road({ z, width = 6.5 }: { z: number; width?: number }) {
+function Road({ z, width = 7 }: { z: number; width?: number }) {
+  const L = 140;
   return (
     <group position={[0, 0, z]}>
-      <mesh position={[0, 0.02, 0]} receiveShadow>
-        <boxGeometry args={[320, 0.04, width]} />
-        <meshStandardMaterial color="#3b3d40" roughness={1} />
-      </mesh>
-      {Array.from({ length: 40 }).map((_, i) => (
-        <mesh key={i} position={[-156 + i * 8, 0.045, 0]}>
-          <boxGeometry args={[3, 0.01, 0.18]} />
-          <meshStandardMaterial color="#e8e2c8" />
+      <TBox size={[L, 0.04, width]} mat="asphalt" position={[0, 0.02, 0]} cast={false} />
+      {Array.from({ length: 24 }).map((_, i) => (
+        <mesh key={i} position={[-L / 2 + 3 + i * 6, 0.045, 0]}>
+          <boxGeometry args={[2.6, 0.005, 0.14]} />
+          <meshStandardMaterial color="#e8e2c8" roughness={0.8} />
         </mesh>
       ))}
       {[-1, 1].map((s) => (
-        <mesh key={s} position={[0, 0.06, s * (width / 2 + 0.9)]} receiveShadow>
-          <boxGeometry args={[320, 0.12, 1.8]} />
-          <meshStandardMaterial color="#b9b7b1" roughness={1} />
-        </mesh>
+        <TBox key={s} size={[L, 0.16, 2]} mat="concrete" position={[0, 0.08, s * (width / 2 + 1)]} cast={false} />
       ))}
     </group>
   );
 }
 
-function NeighborHouse({ position, color, roof, rotY = 0 }: { position: [number, number, number]; color: string; roof: string; rotY?: number }) {
+function Lamp({ x, z }: { x: number; z: number }) {
+  const { m } = useMats();
   return (
-    <group position={position} rotation={[0, rotY, 0]}>
-      <mesh position={[0, 1.6, 0]} castShadow receiveShadow>
-        <boxGeometry args={[8, 3.2, 7]} />
-        <meshStandardMaterial color={color} roughness={0.9} />
+    <group position={[x, 0, z]}>
+      <mesh position={[0, 2.2, 0]} material={m.metal} castShadow>
+        <cylinderGeometry args={[0.05, 0.08, 4.4, 10]} />
       </mesh>
-      <mesh position={[0, 4.1, 0]} rotation={[0, 0, Math.PI / 4]} scale={[1, 1, 1]} castShadow>
-        <boxGeometry args={[4, 4, 7.6]} />
-        <meshStandardMaterial color={roof} roughness={0.9} />
-      </mesh>
+      <TBox size={[0.9, 0.08, 0.2]} mat="metal" position={[0.35, 4.4, 0]} />
+      <TBox size={[0.4, 0.03, 0.14]} mat="led" position={[0.6, 4.35, 0]} cast={false} />
     </group>
   );
 }
 
 export function Surroundings({ p }: { p: HouseParams }) {
-  const clearR = Math.max(p.width, p.depth) / 2 + 12;
-  const data = useMemo(() => {
+  const { m } = useMats();
+  const extentX = p.width / 2 + (p.pool ? 9 : 4);
+  const extentNeg = p.width / 2 + (p.garage ? 6 : 3);
+  const roadZ = p.depth / 2 + 14;
+
+  const plants = useMemo(() => {
     const rand = seeded(p.setting.length * 1013 + 7);
-    // Keep the default camera's line of sight (front-right quadrant) clear.
-    const inView = (x: number, z: number) => x > -4 && z > -4 && Math.hypot(x, z) < 45;
-    const away = (x: number, z: number) => Math.hypot(x, z) > clearR && !inView(x, z);
+    const out: PlantSpec[] = [];
+    // Keep the default camera's view (front-right) and the yard clear.
+    const ok = (x: number, z: number) => {
+      if (x > -extentNeg - 2 && x < extentX + 2 && z > -p.depth / 2 - (p.office || p.privacyHedge ? 12 : 6) && z < roadZ + 4) return false;
+      if (x > 0 && z > 0 && Math.hypot(x, z) < 48) return false;
+      if (p.setting !== "forest" && Math.abs(z - roadZ) < 6) return false;
+      return true;
+    };
+    const scatter = (n: number, kind: PlantKind, rMin: number, rMax: number, sMin: number, sMax: number) => {
+      let guard = 0;
+      let placed = 0;
+      while (placed < n && guard++ < n * 40) {
+        const a = rand() * Math.PI * 2;
+        const r = rMin + rand() * (rMax - rMin);
+        const x = Math.cos(a) * r, z = Math.sin(a) * r;
+        if (!ok(x, z)) continue;
+        if (p.setting === "beach" && z > roadZ - 2) continue;
+        out.push({ kind, x, z, s: sMin + rand() * (sMax - sMin) });
+        placed++;
+      }
+    };
     switch (p.setting) {
       case "forest":
-        return { trees: ring(rand, 80, clearR, 60, away), bushes: ring(rand, 25, clearR - 3, 40, away) };
+        scatter(70, "conifer", 14, 55, 0.9, 1.5);
+        scatter(14, "round", 14, 40, 0.8, 1.2);
+        scatter(30, "bush", 12, 35, 0.8, 1.4);
+        break;
       case "beach":
-        return { trees: ring(rand, 12, clearR, 32, (x, z) => away(x, z) && z > -24), bushes: [] };
+        scatter(12, "palm", 12, 34, 0.9, 1.3);
+        scatter(10, "bush", 10, 30, 0.6, 1);
+        break;
       case "suburb":
-        return { trees: ring(rand, 16, clearR + 2, 50, (x, z) => away(x, z) && Math.abs(z - (p.depth / 2 + 12)) > 6), bushes: [] };
-      default: {
-        const buildings: { x: number; z: number; w: number; d: number; h: number; c: string }[] = [];
-        const colors = ["#b8bcc2", "#9aa3ad", "#c7c2b8", "#7d8894", "#d6d3cc", "#a6b4c0"];
-        for (let i = 0; i < 34; i++) {
-          const a = rand() * Math.PI * 2;
-          const r = 36 + rand() * 40;
-          const x = Math.cos(a) * r, z = Math.sin(a) * r;
-          if (Math.abs(z - (p.depth / 2 + 12)) < 9 || (x > 0 && z > 0 && Math.hypot(x, z) < 50)) continue;
-          buildings.push({ x, z, w: 8 + rand() * 8, d: 8 + rand() * 8, h: 8 + rand() * 20, c: colors[i % colors.length] });
-        }
-        return { trees: ring(rand, 8, clearR - 2, clearR + 4, away), bushes: [], buildings };
-      }
+        scatter(18, "round", 14, 50, 0.9, 1.4);
+        scatter(14, "bush", 12, 30, 0.8, 1.3);
+        for (let x = -40; x <= 40; x += 12) if (x < 0 || x > 30) out.push({ kind: "round", x, z: roadZ + 5, s: 1 + ((x / 12) % 2) * 0.1 });
+        break;
+      default:
+        for (let x = -36; x <= 36; x += 9) if (x < -4 || x > 30) out.push({ kind: "round", x, z: roadZ - 5.2, s: 0.95 });
+        scatter(8, "round", 16, 40, 0.8, 1.1);
     }
-  }, [p.setting, clearR, p.depth]);
-
-  const roadZ = p.depth / 2 + 12;
+    return out;
+  }, [p.setting, p.depth, p.office, p.privacyHedge, extentX, extentNeg, roadZ]);
 
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <circleGeometry args={[200, 64]} />
-        <meshStandardMaterial color={GROUND[p.setting]} roughness={1} />
-      </mesh>
+      <Ground kind={GROUND[p.setting]} />
+      {/* Paved terrace around the house */}
+      <TBox size={[p.width + 3.4, 0.08, p.depth + 3.4]} mat="paving" position={[0, 0.04, 0]} cast={false} />
+
+      {(p.setting === "suburb" || p.setting === "city") && <Road z={roadZ} width={p.setting === "city" ? 9 : 7} />}
+      {p.setting === "city" &&
+        [-34, -16, 38].map((x) => <Lamp key={x} x={x} z={roadZ - (9 / 2 + 1.6)} />)}
 
       {p.setting === "beach" && (
-        <>
-          <mesh position={[0, 0.03, -26]} receiveShadow>
-            <boxGeometry args={[400, 0.02, 4]} />
-            <meshStandardMaterial color="#cdb27f" roughness={1} />
-          </mesh>
-          <mesh position={[0, 0.05, -90]}>
-            <boxGeometry args={[400, 0.02, 124]} />
-            <meshStandardMaterial color="#2f86b8" roughness={0.15} metalness={0.2} emissive="#0d4a6e" emissiveIntensity={0.3} />
-          </mesh>
-          {data.trees.map(([x, z, s], i) => (
-            <Palm key={i} position={[x, 0, z]} scale={s * 1.2} lean={0.1 + (i % 3) * 0.08} />
-          ))}
-        </>
+        <mesh position={[0, 0.03, -95]} rotation={[-Math.PI / 2, 0, 0]} material={m.water} receiveShadow>
+          <planeGeometry args={[400, 120]} />
+        </mesh>
       )}
 
-      {p.setting === "forest" && (
-        <>
-          {data.trees.map(([x, z, s], i) => (
-            <Conifer key={i} position={[x, 0, z]} scale={s * 1.6} />
-          ))}
-          {data.bushes.map(([x, z, s], i) => (
-            <Bush key={i} position={[x, 0.35, z]} scale={s} />
-          ))}
-        </>
-      )}
-
-      {p.setting === "suburb" && (
-        <>
-          <Road z={roadZ} />
-          <NeighborHouse position={[-26, 0, 0]} color="#e9e1d3" roof="#5c4a3f" rotY={0.1} />
-          <NeighborHouse position={[27, 0, -2]} color="#d7e3ea" roof="#3e4c5a" rotY={-0.1} />
-          <NeighborHouse position={[-14, 0, roadZ + 13]} color="#efe6c8" roof="#6b3a2e" rotY={Math.PI} />
-          <NeighborHouse position={[14, 0, roadZ + 13]} color="#dfe8d8" roof="#3f5a3a" rotY={Math.PI} />
-          {data.trees.map(([x, z, s], i) => (
-            <RoundTree key={i} position={[x, 0, z]} scale={s * 1.3} color={i % 2 ? "#4f8a3e" : "#5f9a48"} />
-          ))}
-        </>
-      )}
-
-      {p.setting === "city" && (
-        <>
-          <mesh position={[0, 0.01, -2]} receiveShadow>
-            <boxGeometry args={[p.width + 22, 0.02, p.depth + 20]} />
-            <meshStandardMaterial color="#6f9a4f" roughness={1} />
-          </mesh>
-          <Road z={roadZ} width={8} />
-          {data.buildings?.map((b, i) => (
-            <group key={i} position={[b.x, b.h / 2, b.z]}>
-              <mesh castShadow receiveShadow>
-                <boxGeometry args={[b.w, b.h, b.d]} />
-                <meshStandardMaterial color={b.c} roughness={0.8} />
-              </mesh>
-              {Array.from({ length: Math.floor(b.h / 3) }).map((_, k) => (
-                <mesh key={k} position={[0, -b.h / 2 + 2 + k * 3, 0]}>
-                  <boxGeometry args={[b.w + 0.04, 0.9, b.d + 0.04]} />
-                  <meshStandardMaterial color="#5b6f82" metalness={0.5} roughness={0.2} />
-                </mesh>
-              ))}
-            </group>
-          ))}
-          {data.trees.map(([x, z, s], i) => (
-            <RoundTree key={i} position={[x, 0, z]} scale={s} />
-          ))}
-        </>
-      )}
+      <Vegetation items={plants} seed={p.setting.length} />
     </group>
   );
 }

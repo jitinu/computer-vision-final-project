@@ -10,10 +10,10 @@ export interface Opening {
 }
 
 export const WINDOW_SIZE: Record<HouseParams["style"], [number, number]> = {
-  modern: [1.6, 1.8],
-  colonial: [0.9, 1.4],
-  cabin: [1.0, 1.1],
-  minimalist: [1.2, 1.7],
+  modern: [1.8, 2.2],
+  colonial: [0.95, 1.5],
+  cabin: [1.0, 1.2],
+  minimalist: [1.5, 1.9],
 };
 
 export function faceLength(p: HouseParams, face: Face) {

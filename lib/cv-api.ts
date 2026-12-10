@@ -1,39 +1,33 @@
 import type { DetectionBox, DetectionResult } from "./types";
 
-export const CV_API_URL = process.env.NEXT_PUBLIC_CV_API_URL?.trim() || "";
+const ENDPOINT = "/api/detect";
 
-const TIMEOUT_MS = 45_000;
+/** True when the Python detector (cv-server) answers. */
+export async function checkModel(): Promise<boolean> {
+  try {
+    const res = await fetch(ENDPOINT, { cache: "no-store" });
+    const data = await res.json();
+    return !!data.connected;
+  } catch {
+    return false;
+  }
+}
 
 /**
- * Sends the image to the Colab model (FastAPI + ngrok) as multipart field "file".
- * Falls back to sample detections when no URL is configured or the request fails,
- * so the site always works.
+ * Sends the image to the Python detector through the /api/detect proxy as multipart field "file".
+ * Falls back to sample detections when the detector is not running, so the site always works.
  */
 export async function detectHouse(file: File): Promise<DetectionResult> {
-  if (!CV_API_URL) {
-    return mockDetect(file, "NEXT_PUBLIC_CV_API_URL is not set, showing sample detections.");
-  }
-
   const form = new FormData();
   form.append("file", file);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-
   try {
-    const res = await fetch(CV_API_URL, {
-      method: "POST",
-      body: form,
-      signal: controller.signal,
-      // Skips the ngrok free-tier interstitial page.
-      headers: { "ngrok-skip-browser-warning": "true" },
-    });
-    if (!res.ok) throw new Error(`Model server returned ${res.status}`);
-    return normalizeResponse(await res.json());
+    const res = await fetch(ENDPOINT, { method: "POST", body: form });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.error || `Server returned ${res.status}`);
+    return normalizeResponse(data);
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    return mockDetect(file, `Live model unreachable (${reason}), showing sample detections.`);
-  } finally {
-    clearTimeout(timer);
+    return mockDetect(file, `Detector not running (${reason}), showing sample detections.`);
   }
 }
 
@@ -75,6 +69,7 @@ export function normalizeResponse(data: unknown): DetectionResult {
     boxes,
     annotated_image: typeof d.annotated_image === "string" ? d.annotated_image : undefined,
     source: "live",
+    note: typeof d.message === "string" ? d.message : undefined,
   };
 }
 

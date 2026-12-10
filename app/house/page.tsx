@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useMemo } from "react";
 import { deriveHouse } from "@/lib/house-params";
+import { StepGate } from "@/components/StepGate";
 import { useHouse } from "@/lib/store";
 
 const HouseScene = dynamic(() => import("@/components/house/HouseScene"), {
@@ -23,7 +24,26 @@ export default function HousePage() {
   const params = useMemo(() => deriveHouse(answers, detection), [answers, detection]);
 
   if (!hydrated) return null;
-  const noAnswers = !answers.style && !answers.setting;
+  if (!detection?.is_house) {
+    return (
+      <StepGate
+        title="Draw your house first"
+        body="Your 3D house is built from your drawing, so start by drawing one."
+        href="/detect"
+        cta="Go to the drawing pad"
+      />
+    );
+  }
+  if (!answers.style || !answers.setting) {
+    return (
+      <StepGate
+        title="Answer the questions first"
+        body="Your drawing passed. Now tell us what you like so we can design the house."
+        href="/questionnaire"
+        cta="Go to the questions"
+      />
+    );
+  }
 
   return (
     <div className="mx-auto max-w-7xl px-5 py-8">
@@ -37,36 +57,13 @@ export default function HousePage() {
             Edit answers
           </Link>
           <Link href="/detect" className="rounded-full border border-neutral-300 bg-white px-4 py-2 hover:bg-neutral-50">
-            New image
+            New drawing
           </Link>
           <button type="button" onClick={reset} className="rounded-full px-4 py-2 text-neutral-500 hover:bg-neutral-100">
             Start over
           </button>
         </div>
       </div>
-
-      {(noAnswers || !detection) && (
-        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          {noAnswers && (
-            <>
-              Showing default choices.{" "}
-              <Link href="/questionnaire" className="font-medium underline">
-                Complete the questionnaire
-              </Link>{" "}
-              to personalize it.{" "}
-            </>
-          )}
-          {!detection && (
-            <>
-              No image analyzed yet, so window and door counts come from your preferences.{" "}
-              <Link href="/detect" className="font-medium underline">
-                Upload an image
-              </Link>
-              .
-            </>
-          )}
-        </div>
-      )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_380px]">
         <div className="h-[62vh] min-h-[420px] overflow-hidden rounded-2xl border border-black/5 bg-white shadow-sm lg:h-[74vh]">

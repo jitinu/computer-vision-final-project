@@ -1,151 +1,153 @@
 # HouseVision: Computer Vision Final Project
 
-A Next.js (React + TypeScript + Tailwind) website in three stages:
+A Next.js (React + TypeScript + Tailwind) website that turns a sketch into a 3D house:
 
-1. **Questionnaire** (`/questionnaire`): 10 questions about the house you want (setting, household size, lifestyle, architectural style, color palette, wall material, floors, natural light, must-have features) plus an optional demographics step.
-2. **Detection** (`/detect`): upload a photo or drawing of a house. It is sent to a computer vision model (running in Google Colab) that confirms it is a house and counts windows and doors. Results are shown with bounding boxes.
-3. **3D house** (`/house`): a procedurally generated 3D house built with `@react-three/fiber` and `@react-three/drei`, using the detected counts and questionnaire answers. A summary panel shows which input drove each feature.
+1. **Draw** (`/detect`): the user draws a house on a drawing pad (or uploads a picture of one). The drawing is sent to the computer vision detector in `cv-server/`, which checks that it is a house and counts the windows and doors.
+2. **Questions** (`/questionnaire`): only unlocked once the detector says the drawing is a house. 10 questions about the house you want plus an optional demographics step.
+3. **3D house** (`/house`): only unlocked after the drawing passes and the questions are answered. A realistic 3D house built with `@react-three/fiber`, `@react-three/drei` and `@react-three/postprocessing`, driven by the detected counts and the answers. A summary panel shows which input drove each feature.
+
+If the drawing is not a house, the user is asked to redraw it. Opening the questions or the 3D page early shows a message pointing back to the previous step.
 
 There is no database. All state lives in React context in the browser (mirrored to `sessionStorage` so a page refresh does not lose it).
 
 ## Quick start
 
-Requires Node.js 18.18 or newer (20+ recommended).
+Requires Node.js 18.18+ (20+ recommended) and Python 3.10+.
+
+Terminal 1, the detector:
+
+```bash
+cd cv-server
+pip install -r requirements.txt
+uvicorn app:app --port 8000
+```
+
+Terminal 2, the website:
 
 ```bash
 npm install
-cp .env.example .env.local   # optional, see below
 npm run dev
 ```
 
-Open http://localhost:3000.
+Open http://localhost:3000 and click **Start drawing**.
 
-Without `NEXT_PUBLIC_CV_API_URL` the detect page runs in **demo mode** and returns sample detections from `lib/cv-api.ts`, so the whole site works without the live model. If the live model is configured but unreachable, it also falls back to sample detections and says so on screen.
+If the detector is not running, the draw page says "Detector offline: sample results" and uses sample detections from `lib/cv-api.ts`, so the rest of the site can still be demoed.
 
 Other scripts: `npm run build`, `npm run start`, `npm run lint`.
+
+## The detector (`cv-server/`)
+
+`cv-server/detector.py` is the classic computer vision pipeline from the project notebook, wrapped in a function:
+
+1. Fix EXIF orientation, flatten transparency onto white, convert to grayscale, resize to 256 x 256.
+2. Canny edge detection (`sigma=1`).
+3. Probabilistic Hough transform to find straight lines.
+4. **House check**: look for two vertical wall lines and two slanted roof lines that meet. If they are not found, the result is "not a house".
+5. **Windows**: connected ink regions inside the walls that are roughly square, have a closed frame on all four sides and a divider through the middle.
+6. **Doors**: pairs of vertical lines that stand near the ground line and are joined by a horizontal top, found with a second Hough pass.
+
+`cv-server/app.py` exposes it with FastAPI:
+
+- `GET /` returns `{"ok": true}` (used for the "Detector connected" badge).
+- `POST /detect` takes `multipart/form-data` with one field, `file`, and returns:
+
+```json
+{
+  "is_house": true,
+  "windows": 2,
+  "doors": 1,
+  "boxes": [
+    { "label": "house",  "box": [0.21, 0.32, 0.77, 0.87] },
+    { "label": "window", "box": [0.27, 0.53, 0.39, 0.65] },
+    { "label": "door",   "box": [0.44, 0.67, 0.56, 0.87] }
+  ],
+  "message": "Looks like a house! :)"
+}
+```
+
+`box` is `[x1, y1, x2, y2]`, normalized 0 to 1. Pixel coordinates also work, as do the key names `bbox`/`xyxy`, `class`/`name` and `score`/`conf`. An optional `annotated_image` (base64 PNG/JPEG) is shown if present.
+
+Run `python3 cv-server/test_drawings.py` to check the detector on a generated house drawing (accepted) and a circle (rejected).
+
+**Drawing tips** (also shown on the page): two straight vertical walls, a triangle roof on top, square windows, and a tall door touching the bottom.
+
+### How the website talks to the detector
+
+The browser posts the drawing to the site's own `/api/detect` route (`app/api/detect/route.ts`), which forwards it to `CV_API_URL` (default `http://127.0.0.1:8000/detect`). Because the request goes through the Next.js server, there are no CORS or ngrok warning-page issues in the browser.
+
+### Optional: run the detector in Colab instead
+
+1. In Colab, upload `cv-server/detector.py` and `cv-server/app.py`, then run:
+
+   ```python
+   !pip install -q fastapi uvicorn python-multipart scikit-image pyngrok nest_asyncio
+   import threading, nest_asyncio, uvicorn
+   from pyngrok import ngrok
+   from app import app
+
+   nest_asyncio.apply()
+   threading.Thread(target=lambda: uvicorn.run(app, host="0.0.0.0", port=8000), daemon=True).start()
+   ngrok.set_auth_token("YOUR_NGROK_AUTHTOKEN")  # free at https://dashboard.ngrok.com
+   print(ngrok.connect(8000).public_url + "/detect")
+   ```
+
+2. Put the printed URL in `.env.local` and restart `npm run dev`:
+
+   ```bash
+   CV_API_URL=https://xxxx.ngrok-free.app/detect
+   ```
+
+The free ngrok URL changes each time the tunnel restarts, and Colab stops after inactivity. When the detector cannot be reached, the site falls back to sample detections.
 
 ## How inputs map to the 3D house
 
 | Input | Effect in 3D |
 | --- | --- |
-| Style | Roof shape (modern: flat, colonial: gable, cabin: steep A-frame, minimalist: single slope), window style, shutters, chimney, default wall material |
-| Color palette | Wall, roof, trim, door and accent colors |
-| Wall material | Procedural wall texture (wood siding / logs, brick, stone, stucco) |
+| Windows / doors (CV) | Exact number of windows and doors placed on the facades |
+| Style | Modern: flat roof slab with overhang, cantilevered slabs, stone column, floor-to-ceiling glass, LED strips. Colonial: gable roof, siding, shutters, columned porch, brick chimney. Cabin: steep A-frame, log walls, porch, stone chimney. Minimalist: white render, single-slope roof, glass doors |
+| Color palette | Facade, roof, trim, door and accent colors |
+| Wall material | Real photo-scanned textures: stone, brick, render, wood siding, logs |
 | Household size | Footprint (8 x 6 m up to 13 x 9 m) |
 | Floors | Number of storeys; windows are spread across floors |
-| Windows / doors (CV) | Exact number of windows and doors placed on the facades (falls back to the natural light answer if no image was analyzed) |
-| Setting | Ground, sky and surroundings (beach, pine forest, city blocks, suburban street) |
+| Setting | Real 360 degree sky and background (HDRI) plus ground: beach (sand, ocean, palms), forest (pines), city (street, lamps), suburb (lawn, street, trees) |
 | Lifestyle | Patio (entertainer), fire pit (outdoorsy), privacy hedge (quiet), office studio (works from home) |
-| Features | Garage + driveway, garden (hedges, flowers, trees), pool, office studio, balcony |
+| Features | Garage + driveway, garden (flower beds, bushes, trees), pool with loungers, office studio, balcony with glass railing |
 | Demographics | Optional and never required. Recorded only; not used to choose any design feature |
 
-Key files: `lib/house-params.ts` (answers + detection to parameters), `components/house/layout.ts` (window and door placement), `components/house/House.tsx` and `Surroundings.tsx` (meshes).
+### Realism
 
-## Connecting the Colab model (FastAPI + ngrok)
+- Image-based lighting and backgrounds from free CC0 HDRIs (Poly Haven) in `public/hdri/`.
+- PBR textures (color, normal, roughness) from Poly Haven and ambientCG in `public/textures/`, scaled to real-world size.
+- Reflective physical glass, soft shadows, ambient occlusion (N8AO), bloom on LED strips, ACES tone mapping and a light vignette.
+- Trees, palms and bushes built from instanced leaf cards.
 
-The site sends a `POST` request with `multipart/form-data` containing one field, `file` (the image), to the URL in `NEXT_PUBLIC_CV_API_URL`. It expects JSON shaped like this:
+All assets are CC0 (public domain), so they are free to use.
 
-```json
-{
-  "is_house": true,
-  "windows": 6,
-  "doors": 1,
-  "boxes": [
-    { "label": "house",  "confidence": 0.95, "box": [40, 30, 980, 720] },
-    { "label": "window", "confidence": 0.91, "box": [120, 200, 220, 330] },
-    { "label": "door",   "confidence": 0.88, "box": [450, 480, 540, 720] }
-  ]
-}
-```
-
-- `box` is `[x1, y1, x2, y2]` in pixels of the uploaded image. Normalized values between 0 and 1 also work. (`bbox` or `xyxy` are accepted as key names, and `class`/`name` and `score`/`conf` as alternatives to `label` and `confidence`.)
-- If `windows` or `doors` are missing, they are counted from `boxes`.
-- Optional: `"annotated_image"` as a base64 PNG/JPEG (raw or `data:` URL) is shown next to the results.
-
-### 1. Run a FastAPI server in Colab
-
-```python
-!pip install -q fastapi uvicorn python-multipart pyngrok nest_asyncio pillow
-
-import io, threading
-import nest_asyncio, uvicorn
-from fastapi import FastAPI, File, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
-from PIL import Image
-from pyngrok import ngrok
-
-app = FastAPI()
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],          # or your site URL, e.g. http://localhost:3000
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-# model = ...  # load your trained detector here (e.g. YOLO weights)
-
-@app.post("/detect")
-async def detect(file: UploadFile = File(...)):
-    image = Image.open(io.BytesIO(await file.read())).convert("RGB")
-
-    # Replace with your model. Example for an Ultralytics YOLO model:
-    # results = model(image)[0]
-    # boxes = [
-    #     {"label": results.names[int(c)], "confidence": float(s), "box": [float(v) for v in b]}
-    #     for b, s, c in zip(results.boxes.xyxy.tolist(), results.boxes.conf.tolist(), results.boxes.cls.tolist())
-    # ]
-    boxes = []
-
-    windows = sum(b["label"] == "window" for b in boxes)
-    doors = sum(b["label"] == "door" for b in boxes)
-    is_house = any(b["label"] == "house" for b in boxes)
-    return {"is_house": is_house, "windows": windows, "doors": doors, "boxes": boxes}
-
-nest_asyncio.apply()
-threading.Thread(target=lambda: uvicorn.run(app, host="0.0.0.0", port=8000), daemon=True).start()
-```
-
-### 2. Expose it with ngrok
-
-Create a free account at https://dashboard.ngrok.com, copy your authtoken from https://dashboard.ngrok.com/get-started/your-authtoken, then in a new cell:
-
-```python
-ngrok.set_auth_token("YOUR_NGROK_AUTHTOKEN")
-public_url = ngrok.connect(8000).public_url
-print(public_url + "/detect")
-```
-
-### 3. Point the website at it
-
-Put the printed URL (including `/detect`) in `.env.local`:
-
-```bash
-NEXT_PUBLIC_CV_API_URL=https://xxxx-xx-xx.ngrok-free.app/detect
-```
-
-Restart `npm run dev`. The detect page badge changes to "Live model connected". The site sends the `ngrok-skip-browser-warning` header so the free ngrok interstitial page does not block requests.
-
-Notes:
-- The ngrok URL changes every time you restart the tunnel on the free plan. Update `.env.local` and restart the dev server when it does.
-- Colab sessions stop after inactivity. When that happens the site automatically falls back to sample detections.
-- `NEXT_PUBLIC_` variables are embedded at build time. For a deployed site, set the variable in your hosting provider and redeploy.
+Key files: `lib/house-params.ts` (answers + detection to parameters), `components/house/layout.ts` (window and door placement), `components/house/materials.tsx` (textures and materials), `components/house/House.tsx`, `Surroundings.tsx` and `Vegetation.tsx` (meshes), `components/house/HouseScene.tsx` (lighting, camera, post-processing).
 
 ## Project structure
 
 ```
 app/
   page.tsx               Landing page
-  questionnaire/page.tsx Multi-step questionnaire
-  detect/page.tsx        Image upload + detection results
-  house/page.tsx         3D house + summary panel
+  detect/page.tsx        Step 1: drawing pad + detection results
+  questionnaire/page.tsx Step 2: questions (needs a detected house)
+  house/page.tsx         Step 3: 3D house + summary panel (needs both)
+  api/detect/route.ts    Proxy to the Python detector
 components/
+  DrawingPad.tsx         Canvas drawing pad (pen, eraser, undo, clear)
+  StepGate.tsx           "Finish the previous step first" message
   SiteHeader.tsx         Step navigation
-  DetectionOverlay.tsx   Bounding boxes over the uploaded image
-  house/                 3D scene (House, Surroundings, Nature, layout, HouseScene)
+  DetectionOverlay.tsx   Bounding boxes over the drawing
+  house/                 3D scene
+cv-server/
+  detector.py            Computer vision house / window / door detector
+  app.py                 FastAPI server
+  test_drawings.py       Self-check
 lib/
   store.tsx              React context (client-side state)
-  cv-api.ts              Model API client + mock fallback
+  cv-api.ts              Detector client + sample fallback
   house-params.ts        Maps answers + detections to 3D parameters
-  options.ts             Questionnaire options
-  textures.ts            Procedural canvas textures
+public/
+  hdri/, textures/       CC0 lighting and material assets
 ```

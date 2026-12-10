@@ -5,15 +5,15 @@ import { usePathname } from "next/navigation";
 import { useHouse } from "@/lib/store";
 
 const STEPS = [
-  { href: "/questionnaire", label: "Preferences" },
-  { href: "/detect", label: "Detect" },
+  { href: "/detect", label: "Draw" },
+  { href: "/questionnaire", label: "Questions" },
   { href: "/house", label: "3D House" },
 ];
 
 export function SiteHeader() {
   const path = usePathname();
   const { answers, detection } = useHouse();
-  const done = [!!answers.style, !!detection, false];
+  const done = [!!detection?.is_house, !!detection?.is_house && !!answers.style, false];
   return (
     <header className="sticky top-0 z-30 border-b border-black/5 bg-white/80 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5">
