@@ -4,27 +4,30 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { HouseParams } from "@/lib/house-params";
 import { makeGarageDoorTexture } from "@/lib/textures";
+import { isEastAsian } from "@/lib/styles";
+import {
+  AsianShell,
+  faceTransform,
+  GravelGarden,
+  MediterraneanShell,
+  OnggiJars,
+  PicketFence,
+  Platform,
+  platformMargin,
+  Pot,
+  StoneLantern,
+  TudorShell,
+  VictorianShell,
+} from "./Heritage";
 import { layoutOpenings, WINDOW_SIZE, type Face, type Opening } from "./layout";
 import { scaleUv, TBox, useMats, type MaterialName } from "./materials";
+import { HipRoof, SkirtRoof } from "./roofs";
 import { Vegetation, type PlantSpec } from "./Vegetation";
 
 const FRAME = 0.08;
 
 function isFlat(p: HouseParams) {
   return p.style === "modern" || p.style === "minimalist";
-}
-
-function faceTransform(p: HouseParams, face: Face): { position: [number, number, number]; rotY: number } {
-  switch (face) {
-    case "front":
-      return { position: [0, 0, p.depth / 2], rotY: 0 };
-    case "back":
-      return { position: [0, 0, -p.depth / 2], rotY: Math.PI };
-    case "right":
-      return { position: [p.width / 2, 0, 0], rotY: Math.PI / 2 };
-    case "left":
-      return { position: [-p.width / 2, 0, 0], rotY: -Math.PI / 2 };
-  }
 }
 
 /** Rectangular frame + glass + mullions, centered at (x, y) on a wall facing +z. */
@@ -47,16 +50,73 @@ function Glazing({ w, h, frame, mullionsV = 0, mullionsH = 0 }: { w: number; h: 
   );
 }
 
+function PaperPanel({ w, h, divide = 2 }: { w: number; h: number; divide?: number }) {
+  return (
+    <group>
+      <TBox size={[w, h, 0.04]} mat="paper" position={[0, 0, 0.06]} cast={false} />
+      <TBox size={[w + 0.24, 0.12, 0.14]} mat="timber" position={[0, h / 2 + 0.06, 0.07]} />
+      <TBox size={[w + 0.24, 0.12, 0.14]} mat="timber" position={[0, -h / 2 - 0.06, 0.07]} />
+      {[-1, 1].map((s) => (
+        <TBox key={s} size={[0.12, h, 0.14]} mat="timber" position={[(s * (w + 0.12)) / 2, 0, 0.07]} />
+      ))}
+      {Array.from({ length: divide - 1 }).map((_, i) => (
+        <TBox key={i} size={[0.07, h, 0.1]} mat="timber" position={[-w / 2 + (w * (i + 1)) / divide, 0, 0.09]} cast={false} />
+      ))}
+    </group>
+  );
+}
+
+function ArchWindow({ w, h, shutters }: { w: number; h: number; shutters: boolean }) {
+  const { m } = useMats();
+  const rect = h - w / 2;
+  return (
+    <group>
+      <group position={[0, -w / 4, 0]}>
+        <Glazing w={w} h={rect} frame="trim" mullionsV={1} mullionsH={1} />
+      </group>
+      <mesh position={[0, rect / 2 - w / 4, 0.09]} material={m.glass}>
+        <circleGeometry args={[w / 2, 24, 0, Math.PI]} />
+      </mesh>
+      <mesh position={[0, rect / 2 - w / 4, 0.1]} material={m.trim}>
+        <ringGeometry args={[w / 2, w / 2 + 0.1, 24, 1, 0, Math.PI]} />
+      </mesh>
+      {shutters &&
+        [-1, 1].map((s) => <TBox key={s} size={[w / 2 + 0.05, rect, 0.05]} mat="cushion" position={[s * (w * 0.75 + 0.1), -w / 4, 0.04]} />)}
+    </group>
+  );
+}
+
 function Window({ p, x, y }: { p: HouseParams; x: number; y: number }) {
   const [w, h] = WINDOW_SIZE[p.style];
   const flat = isFlat(p);
-  const frame: MaterialName = flat ? "metal" : "trim";
-  const mv = flat ? Math.max(0, Math.round(w / 0.9) - 1) : 1;
-  const mh = p.style === "colonial" ? 2 : p.style === "cabin" ? 1 : 0;
+  if (isEastAsian(p.style)) {
+    return (
+      <group position={[x, y, 0]}>
+        <PaperPanel w={w} h={h} />
+      </group>
+    );
+  }
+  if (p.style === "mediterranean") {
+    return (
+      <group position={[x, y, 0]}>
+        <ArchWindow w={w} h={h} shutters={p.shutters} />
+        <TBox size={[w + 0.3, 0.07, 0.24]} mat="trim" position={[0, -h / 2 - FRAME - 0.035, 0.1]} />
+      </group>
+    );
+  }
+  const frame: MaterialName = flat ? "metal" : p.style === "tudor" ? "timber" : "trim";
+  const mv = flat ? Math.max(0, Math.round(w / 0.9) - 1) : p.style === "tudor" ? 2 : 1;
+  const mh = p.style === "colonial" ? 2 : p.style === "cabin" || p.style === "victorian" ? 1 : p.style === "tudor" ? 3 : 0;
   return (
     <group position={[x, y, 0]}>
       <Glazing w={w} h={h} frame={frame} mullionsV={mv} mullionsH={mh} />
-      <TBox size={[w + 0.3, 0.07, 0.26]} mat={flat ? "slab" : "trim"} position={[0, -h / 2 - FRAME - 0.035, 0.1]} />
+      <TBox size={[w + 0.3, 0.07, 0.26]} mat={flat ? "slab" : frame} position={[0, -h / 2 - FRAME - 0.035, 0.1]} />
+      {p.style === "victorian" && (
+        <group position={[0, h / 2 + 0.2, 0.08]}>
+          <TBox size={[w + 0.45, 0.14, 0.16]} mat="trim" />
+          <TBox size={[w + 0.3, 0.16, 0.1]} mat="cushion" position={[0, -0.1, 0]} cast={false} />
+        </group>
+      )}
       {p.shutters &&
         [-1, 1].map((s) => <TBox key={s} size={[0.48, h + 0.1, 0.05]} mat="cushion" position={[s * (w / 2 + 0.36), 0, 0.04]} />)}
     </group>
@@ -64,6 +124,7 @@ function Window({ p, x, y }: { p: HouseParams; x: number; y: number }) {
 }
 
 function Door({ p, x, glass }: { p: HouseParams; x: number; glass?: boolean }) {
+  const { m } = useMats();
   const flat = isFlat(p);
   if (glass || flat) {
     const w = glass ? 1.7 : 1.8;
@@ -72,6 +133,45 @@ function Door({ p, x, glass }: { p: HouseParams; x: number; glass?: boolean }) {
       <group position={[x, h / 2 + 0.02, 0]}>
         <Glazing w={w} h={h} frame="metal" mullionsV={1} />
         <TBox size={[0.04, 0.5, 0.08]} mat="metal" position={[0.12, 0, 0.16]} />
+      </group>
+    );
+  }
+  if (isEastAsian(p.style)) {
+    const dw = 1.7, dh = 2.15;
+    const solid = 0.5;
+    return (
+      <group position={[x, 0, 0]}>
+        <group position={[0, solid + (dh - solid) / 2, 0]}>
+          <PaperPanel w={dw} h={dh - solid} divide={p.style === "japanese" ? 2 : 2} />
+        </group>
+        <TBox size={[dw, solid, 0.08]} mat={p.style === "chinese" ? "lacquer" : "timber"} position={[0, solid / 2, 0.06]} />
+        {p.style === "chinese" &&
+          [-1, 1].map((s) => (
+            <mesh key={s} position={[s * 0.18, 1.1, 0.14]} rotation={[Math.PI / 2, 0, 0]}>
+              <torusGeometry args={[0.08, 0.015, 8, 20]} />
+              <meshStandardMaterial color="#c9a14a" metalness={0.9} roughness={0.25} />
+            </mesh>
+          ))}
+      </group>
+    );
+  }
+  if (p.style === "mediterranean") {
+    const dw = 1.3, dh = 2.5;
+    return (
+      <group position={[x, 0, 0]}>
+        <TBox size={[dw, dh - dw / 2, 0.08]} mat="door" position={[0, (dh - dw / 2) / 2, 0.04]} />
+        <mesh position={[0, dh - dw / 2, 0.081]} material={m.door}>
+          <circleGeometry args={[dw / 2, 24, 0, Math.PI]} />
+        </mesh>
+        <mesh position={[0, dh - dw / 2, 0.1]} material={m.cutStone}>
+          <ringGeometry args={[dw / 2, dw / 2 + 0.2, 24, 1, 0, Math.PI]} />
+        </mesh>
+        {[-1, 1].map((s) => (
+          <TBox key={s} size={[0.2, dh - dw / 2, 0.12]} mat="cutStone" position={[(s * (dw + 0.2)) / 2, (dh - dw / 2) / 2, 0.06]} />
+        ))}
+        <mesh position={[dw * 0.3, 1.1, 0.12]} material={m.iron}>
+          <torusGeometry args={[0.07, 0.012, 8, 20]} />
+        </mesh>
       </group>
     );
   }
@@ -409,21 +509,53 @@ function FirePit({ p }: { p: HouseParams }) {
 function plantsFor(p: HouseParams, doorT: number, frontOffset: number): PlantSpec[] {
   const out: PlantSpec[] = [];
   const W = p.width, D = p.depth;
+  const asian = isEastAsian(p.style);
   if (p.garden) {
     const z = D / 2 + 1.0 + frontOffset;
-    for (let x = -W / 2 + 0.5; x < W / 2 - 0.3; x += 0.75) {
-      if (Math.abs(x - doorT) < 1.3) continue;
-      out.push({ kind: Math.round(x / 0.75) % 3 === 0 ? "flowers" : "bush", x, z, s: 0.9, y: 0.12 });
+    if (!asian) {
+      for (let x = -W / 2 + 0.5; x < W / 2 - 0.3; x += 0.75) {
+        if (Math.abs(x - doorT) < 1.3) continue;
+        out.push({ kind: Math.round(x / 0.75) % 3 === 0 ? "flowers" : "bush", x, z, s: 0.9, y: 0.12 });
+      }
     }
-    out.push({ kind: "round", x: p.garage ? -W / 2 - 7 : -W / 2 - 3, z: -D / 2 - 2, s: 1.1 });
-    out.push({ kind: "round", x: W / 2 + (p.pool ? 9.5 : 3), z: -D / 2 - 3, s: 1 });
-    out.push({ kind: "bush", x: W / 2 + 1.5, z: D / 2 + 1.2, s: 1.1 });
-    out.push({ kind: "bush", x: p.garage ? -W / 2 - 4.8 : -W / 2 - 1.2, z: D / 2 + 1.2, s: 1.1 });
+    if (asian) {
+      out.push({ kind: "maple", x: W / 2 + 3.5, z: -D / 2 + 0.5, s: 0.9 });
+      out.push({ kind: "maple", x: -W / 2 - 2.5, z: D / 2 + frontOffset + 1.5, s: 0.75 });
+      out.push({ kind: "round", x: p.garage ? -W / 2 - 7 : -W / 2 - 3, z: -D / 2 - 2, s: 0.9 });
+      for (const [bx, bz] of [
+        [doorT - 1.6, z + 0.4],
+        [doorT + 1.6, z + 0.4],
+        [W / 2 + 1.2, D / 2 + frontOffset + 5.5],
+      ])
+        out.push({ kind: "bush", x: bx, z: bz, s: 0.8 });
+    } else if (p.style === "mediterranean") {
+      out.push({ kind: "cypress", x: -W / 2 - 1.6, z: D / 2 + 1.5, s: 1 });
+      out.push({ kind: "cypress", x: W / 2 + 1.8, z: -D / 2 + 0.5, s: 1 });
+      out.push({ kind: "cypress", x: W / 2 + 4.5, z: -D / 2 - 1.5, s: 1.1 });
+      out.push({ kind: "cypress", x: -W / 2 - 4, z: -D / 2 - 2, s: 0.95 });
+      for (const s of [-1, 1]) out.push({ kind: "flowers", x: doorT + s * 1.1, z: D / 2 + frontOffset + 0.9, s: 0.7, y: 0.55 });
+    } else {
+      out.push({ kind: "round", x: p.garage ? -W / 2 - 7 : -W / 2 - 3, z: -D / 2 - 2, s: 1.1 });
+      out.push({ kind: "round", x: W / 2 + (p.pool ? 9.5 : 3), z: -D / 2 - 3, s: 1 });
+      out.push({ kind: "bush", x: W / 2 + 1.5, z: D / 2 + 1.2, s: 1.1 });
+      out.push({ kind: "bush", x: p.garage ? -W / 2 - 4.8 : -W / 2 - 1.2, z: D / 2 + 1.2, s: 1.1 });
+    }
+  }
+  if (p.era === "historic") {
+    // Overgrown planting hugging the walls of an old house.
+    for (let z = -D / 2 + 0.6; z < D / 2; z += 1.1) out.push({ kind: "bush", x: W / 2 + 0.6 + platformMargin(p), z, s: 1.2 });
+    for (let x = -W / 2 + 0.6; x < W / 2; x += 1.3) out.push({ kind: "bush", x, z: -D / 2 - 0.6 - platformMargin(p), s: 1.3 });
   }
   if (p.privacyHedge) {
     for (let x = -W / 2 - 8; x <= W / 2 + 8; x += 0.8) out.push({ kind: "bush", x, z: -D / 2 - 9.5, s: 1.6 });
   }
   return out;
+}
+
+function frontDepth(p: HouseParams) {
+  if (isEastAsian(p.style)) return platformMargin(p);
+  if (p.style === "mediterranean" || p.style === "victorian") return 2.6;
+  return p.balcony && p.floors === 1 ? 2.2 : 0;
 }
 
 export function House({ p }: { p: HouseParams }) {
@@ -432,63 +564,91 @@ export function House({ p }: { p: HouseParams }) {
   const frontDoor = openings.find((o) => o.face === "front" && o.kind === "door");
   const balconyDoor = openings.find((o) => o.kind === "balcony-door");
   const doorT = frontDoor?.t ?? 0;
-  const frontOffset = p.balcony && p.floors === 1 ? 2.2 : 0;
-  const wallMat: MaterialName = p.modernPanels ? "panel" : "wall";
+  const frontOffset = frontDepth(p);
+  const wallMat: MaterialName = p.modernPanels ? "panel" : p.style === "tudor" && p.wallTexture === "stucco" ? "plaster" : "wall";
   const plants = useMemo(() => plantsFor(p, doorT, frontOffset), [p, doorT, frontOffset]);
-  const flat = isFlat(p);
+  const asian = isEastAsian(p.style);
+  const classicTrim = p.style === "colonial" || p.style === "cabin" || p.style === "victorian";
+  const ownPorch = asian || p.style === "victorian" || p.style === "mediterranean";
+  const showBalcony = p.balcony && !(ownPorch && p.floors === 1) && p.style !== "mediterranean";
+  const chimneyMat: MaterialName = p.style === "cabin" ? "stone" : "brick";
 
   return (
     <group>
-      <TBox size={[p.width, H, p.depth]} mat={wallMat} position={[0, H / 2, 0]} />
-      {!flat && (
-        <>
-          <TBox size={[p.width + 0.16, 0.35, p.depth + 0.16]} mat={p.style === "cabin" ? "stone" : "brick"} position={[0, 0.175, 0]} />
-          {[-1, 1].flatMap((sx) =>
-            [-1, 1].map((sz) => (
-              <TBox key={`${sx}${sz}`} size={[0.2, H, 0.2]} mat="trim" position={[(sx * p.width) / 2, H / 2, (sz * p.depth) / 2]} />
-            )),
-          )}
-          {Array.from({ length: p.floors - 1 }).map((_, i) => (
-            <TBox key={i} size={[p.width + 0.1, 0.16, p.depth + 0.1]} mat="trim" position={[0, (i + 1) * p.floorHeight, 0]} />
+      <Platform p={p} doorT={doorT} />
+      <group position={[0, p.base, 0]}>
+        <TBox size={[p.width, H, p.depth]} mat={wallMat} position={[0, H / 2, 0]} />
+        {classicTrim && (
+          <>
+            <TBox size={[p.width + 0.16, 0.35, p.depth + 0.16]} mat={p.style === "cabin" ? "stone" : "brick"} position={[0, 0.175, 0]} />
+            {[-1, 1].flatMap((sx) =>
+              [-1, 1].map((sz) => (
+                <TBox key={`${sx}${sz}`} size={[0.2, H, 0.2]} mat="trim" position={[(sx * p.width) / 2, H / 2, (sz * p.depth) / 2]} />
+              )),
+            )}
+            {Array.from({ length: p.floors - 1 }).map((_, i) => (
+              <TBox key={i} size={[p.width + 0.1, 0.16, p.depth + 0.1]} mat="trim" position={[0, (i + 1) * p.floorHeight, 0]} />
+            ))}
+          </>
+        )}
+        {p.style === "mediterranean" && (
+          <TBox size={[p.width + 0.1, 0.4, p.depth + 0.1]} mat="cutStone" position={[0, 0.2, 0]} />
+        )}
+        {p.style === "minimalist" &&
+          Array.from({ length: p.floors - 1 }).map((_, i) => (
+            <TBox key={i} size={[p.width + 0.3, 0.3, p.depth + 0.3]} mat="slab" position={[0, (i + 1) * p.floorHeight, 0]} />
           ))}
-        </>
-      )}
-      {p.style === "minimalist" &&
-        Array.from({ length: p.floors - 1 }).map((_, i) => (
-          <TBox key={i} size={[p.width + 0.3, 0.3, p.depth + 0.3]} mat="slab" position={[0, (i + 1) * p.floorHeight, 0]} />
-        ))}
 
-      <Openings p={p} openings={openings} />
+        {asian && <AsianShell p={p} openings={openings} />}
+        {p.style === "tudor" && <TudorShell p={p} />}
+        <Openings p={p} openings={openings} />
 
-      {p.style === "modern" && <ModernShell p={p} frontDoorT={doorT} />}
-      {p.roof === "shed" && <ShedRoof p={p} wallMat={wallMat} />}
-      {(p.roof === "gable" || p.roof === "aframe") && <PitchedRoof p={p} wallMat={wallMat} />}
-      {p.roof === "flat" && p.style !== "modern" && <TBox size={[p.width + 2, 0.4, p.depth + 2]} mat="slab" position={[0, H + 0.2, 0]} />}
+        {p.style === "modern" && <ModernShell p={p} frontDoorT={doorT} />}
+        {p.roof === "shed" && <ShedRoof p={p} wallMat={wallMat} />}
+        {(p.roof === "gable" || p.roof === "aframe") && <PitchedRoof p={p} wallMat={wallMat} />}
+        {(p.roof === "hip" || p.roof === "curved-hip") && (
+          <group position={[0, H, 0]}>
+            <HipRoof p={p} />
+          </group>
+        )}
+        {asian && Array.from({ length: p.floors - 1 }).map((_, i) => <SkirtRoof key={i} p={p} y={(i + 1) * p.floorHeight} />)}
+        {p.roof === "flat" && p.style !== "modern" && <TBox size={[p.width + 2, 0.4, p.depth + 2]} mat="slab" position={[0, H + 0.2, 0]} />}
 
-      {p.chimney && p.style !== "modern" && (
-        <TBox
-          size={[1, p.roofHeight + 1.4, 1]}
-          mat={p.style === "colonial" ? "brick" : "stone"}
-          position={[p.width / 2 - 1.4, H + (p.roofHeight + 1.4) / 2, -p.depth / 4]}
-        />
-      )}
+        {p.chimney && (
+          <group position={[p.width / 2 - 1.4, 0, -p.depth / 4]}>
+            <TBox size={[1, p.roofHeight + 1.6, 1]} mat={chimneyMat} position={[0, H + (p.roofHeight + 1.6) / 2, 0]} />
+            {p.style === "tudor" &&
+              [-0.22, 0.22].map((x) => (
+                <mesh key={x} position={[x, H + p.roofHeight + 1.85, 0]}>
+                  <cylinderGeometry args={[0.14, 0.17, 0.5, 12]} />
+                  <meshStandardMaterial color="#9c5a3c" roughness={0.9} />
+                </mesh>
+              ))}
+          </group>
+        )}
 
-      {p.style === "minimalist" && frontDoor && (
-        <group>
-          <TBox size={[2.8, 0.18, 1.6]} mat="slab" position={[doorT, 2.9, p.depth / 2 + 0.8]} />
-          <TBox size={[2.6, 0.03, 0.05]} mat="led" position={[doorT, 2.8, p.depth / 2 + 1.5]} cast={false} />
-        </group>
-      )}
-      {p.style === "colonial" && frontDoor && !frontOffset && <Portico p={p} x={doorT} />}
-      {p.style === "cabin" && !frontOffset && (
-        <group>
-          <TBox size={[p.width, 0.35, 2.4]} mat="deck" position={[0, 0.175, p.depth / 2 + 1.2]} />
-          {[-1, 1].map((s) => (
-            <TBox key={s} size={[0.22, 2.6, 0.22]} mat="wood" position={[(s * (p.width - 0.4)) / 2, 1.65, p.depth / 2 + 2.25]} />
-          ))}
-          <TBox size={[p.width + 0.3, 0.2, 2.7]} mat="roof" position={[0, 3.05, p.depth / 2 + 1.25]} rotation={[0.18, 0, 0]} />
-        </group>
-      )}
+        {p.style === "victorian" && (
+          <VictorianShell p={p} doorT={doorT} Glass={({ w, h }) => <Glazing w={w} h={h} frame="trim" mullionsH={1} />} />
+        )}
+        {p.style === "mediterranean" && <MediterraneanShell p={p} doorT={doorT} openings={openings} />}
+        {p.style === "minimalist" && frontDoor && (
+          <group>
+            <TBox size={[2.8, 0.18, 1.6]} mat="slab" position={[doorT, 2.9, p.depth / 2 + 0.8]} />
+            <TBox size={[2.6, 0.03, 0.05]} mat="led" position={[doorT, 2.8, p.depth / 2 + 1.5]} cast={false} />
+          </group>
+        )}
+        {p.style === "colonial" && frontDoor && !frontOffset && <Portico p={p} x={doorT} />}
+        {p.style === "cabin" && !frontOffset && (
+          <group>
+            <TBox size={[p.width, 0.35, 2.4]} mat="deck" position={[0, 0.175, p.depth / 2 + 1.2]} />
+            {[-1, 1].map((s) => (
+              <TBox key={s} size={[0.22, 2.6, 0.22]} mat="wood" position={[(s * (p.width - 0.4)) / 2, 1.65, p.depth / 2 + 2.25]} />
+            ))}
+            <TBox size={[p.width + 0.3, 0.2, 2.7]} mat="roof" position={[0, 3.05, p.depth / 2 + 1.25]} rotation={[0.18, 0, 0]} />
+          </group>
+        )}
+        {showBalcony && <Balcony p={p} x={balconyDoor?.t ?? doorT} />}
+      </group>
 
       {/* Front path */}
       <TBox size={[1.6, 0.05, 7]} mat="paving" position={[doorT, 0.025, p.depth / 2 + frontOffset + 4.3]} cast={false} />
@@ -498,9 +658,27 @@ export function House({ p }: { p: HouseParams }) {
       {p.office && <Office p={p} />}
       {p.patio && <Patio p={p} />}
       {p.firepit && <FirePit p={p} />}
-      {p.balcony && <Balcony p={p} x={balconyDoor?.t ?? doorT} />}
-      {p.garden && (
+      {p.garden && !asian && (
         <TBox size={[p.width - 0.4, 0.12, 0.9]} mat="soil" position={[0, 0.06, p.depth / 2 + 1 + frontOffset]} cast={false} />
+      )}
+      {p.garden && asian && (
+        <group>
+          <GravelGarden position={[p.width / 2 - 2.4, 0, p.depth / 2 + frontOffset + 3.2]} w={4.2} d={3} />
+          <StoneLantern position={[doorT + 1.5, 0, p.depth / 2 + frontOffset + 1.2]} />
+          {p.style === "hanok" && <OnggiJars position={[-p.width / 2 - 2.2, 0, p.depth / 2 - 1]} />}
+          {p.style === "japanese" &&
+            [0, 1, 2, 3].map((i) => (
+              <mesh key={i} position={[doorT + (i % 2 ? 0.25 : -0.25), 0.05, p.depth / 2 + frontOffset + 1.4 + i * 0.75]} rotation={[-Math.PI / 2, 0, i]}>
+                <circleGeometry args={[0.32, 9]} />
+                <meshStandardMaterial color="#8e8a82" roughness={1} />
+              </mesh>
+            ))}
+        </group>
+      )}
+      {p.garden && p.style === "mediterranean" &&
+        [-1, 1].map((s) => <Pot key={s} position={[doorT + s * 1.1, 0, p.depth / 2 + frontOffset + 0.9]} />)}
+      {(p.style === "victorian" || p.style === "colonial") && p.setting !== "city" && (
+        <PicketFence z={p.depth / 2 + frontOffset + 7.6} from={-p.width / 2 - 2} to={p.width / 2 + 2} gapX={doorT} />
       )}
       {plants.length > 0 && <Vegetation items={plants} seed={3} />}
     </group>

@@ -1,8 +1,20 @@
-export type Style = "modern" | "colonial" | "cabin" | "minimalist";
-export type Setting = "beach" | "forest" | "city" | "suburb";
+export type Style =
+  | "modern"
+  | "minimalist"
+  | "hanok"
+  | "japanese"
+  | "chinese"
+  | "victorian"
+  | "tudor"
+  | "mediterranean"
+  | "colonial"
+  | "cabin";
+export type Tradition = "contemporary" | "east-asian" | "european" | "american";
+export type Era = "new" | "classic" | "historic";
+export type Setting = "beach" | "forest" | "city" | "suburb" | "countryside";
 export type Household = "1" | "2" | "3-4" | "5+";
 export type Lifestyle = "quiet" | "entertainer" | "outdoorsy" | "remote";
-export type PaletteId = "warm" | "coastal" | "monochrome" | "bold";
+export type PaletteId = "traditional" | "warm" | "coastal" | "monochrome" | "bold";
 export type MaterialChoice = "auto" | "wood" | "brick" | "stone" | "stucco";
 export type Light = "cozy" | "balanced" | "bright";
 export type Feature = "garage" | "garden" | "pool" | "office" | "balcony";
@@ -17,7 +29,9 @@ export interface Answers {
   setting?: Setting;
   household?: Household;
   lifestyle?: Lifestyle;
+  tradition?: Tradition;
   style?: Style;
+  era?: Era;
   palette?: PaletteId;
   material?: MaterialChoice;
   floors?: 1 | 2 | 3;

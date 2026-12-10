@@ -12,11 +12,12 @@ const GROUND: Record<HouseParams["setting"], TextureKey> = {
   forest: "forest",
   city: "grass",
   suburb: "grass",
+  countryside: "grass",
 };
 
 const RADIUS = 70;
 
-/** Large textured ground disc that fades out so it blends into the blurred HDRI backdrop. */
+/** Large textured ground disc that fades out so it blends into the photographic backdrop. */
 function Ground({ kind }: { kind: TextureKey }) {
   const { textures } = useMats();
   const mat = useMemo(() => {
@@ -139,6 +140,10 @@ export function Surroundings({ p }: { p: HouseParams }) {
         scatter(18, "round", 14, 50, 0.9, 1.4);
         scatter(14, "bush", 12, 30, 0.8, 1.3);
         for (let x = -40; x <= 40; x += 12) if (x < 0 || x > 30) out.push({ kind: "round", x, z: roadZ + 5, s: 1 + ((x / 12) % 2) * 0.1 });
+        break;
+      case "countryside":
+        scatter(10, "round", 18, 55, 0.9, 1.4);
+        scatter(12, "bush", 12, 34, 0.8, 1.3);
         break;
       default:
         for (let x = -36; x <= 36; x += 9) if (x < -4 || x > 30) out.push({ kind: "round", x, z: roadZ - 5.2, s: 0.95 });

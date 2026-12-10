@@ -1,8 +1,12 @@
 """Quick self-check: draws a simple house and a non-house and runs the detector."""
 
+import os
+import sys
+
 from PIL import Image, ImageDraw
 
-from detector import detect
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "api"))
+from _detector import detect  # noqa: E402
 
 
 def house_drawing(windows=2, door=True, size=640, width=6):

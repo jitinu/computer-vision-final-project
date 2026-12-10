@@ -4,8 +4,10 @@ import { StepGate } from "@/components/StepGate";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { suggestStyle } from "@/lib/house-params";
+import { STYLE_INFO, stylesFor } from "@/lib/styles";
 import {
   AGE_RANGES,
+  ERAS,
   ETHNICITIES,
   FEATURES,
   FLOORS,
@@ -16,13 +18,14 @@ import {
   PALETTES,
   SETTINGS,
   STYLES,
+  TRADITIONS,
   labelOf,
   type Option,
 } from "@/lib/options";
 import { useHouse } from "@/lib/store";
 import type { Answers, Feature } from "@/lib/types";
 
-type SingleKey = "setting" | "household" | "lifestyle" | "style" | "palette" | "material" | "light";
+type SingleKey = "setting" | "household" | "lifestyle" | "tradition" | "style" | "era" | "palette" | "material" | "light";
 
 type Step =
   | { kind: "single"; key: SingleKey; title: string; subtitle: string; options: Option<string>[] }
@@ -35,8 +38,16 @@ const STEPS: Step[] = [
   { kind: "single", key: "setting", title: "Where would your house be?", subtitle: "Sets the landscape around your 3D house.", options: SETTINGS },
   { kind: "single", key: "household", title: "How many people will live there?", subtitle: "Determines the size of the footprint.", options: HOUSEHOLDS },
   { kind: "single", key: "lifestyle", title: "Which lifestyle fits you best?", subtitle: "Adds outdoor details that match how you live.", options: LIFESTYLES },
-  { kind: "single", key: "style", title: "Pick an architectural style", subtitle: "Controls roof shape, window style and default materials.", options: STYLES },
-  { kind: "single", key: "palette", title: "Choose a color palette", subtitle: "Used for walls, roof, trim and doors.", options: PALETTES },
+  {
+    kind: "single",
+    key: "tradition",
+    title: "Which architecture do you love?",
+    subtitle: "Pick the building tradition your house should come from.",
+    options: TRADITIONS,
+  },
+  { kind: "single", key: "style", title: "Pick a house style", subtitle: "Sets the roof, walls, windows, doors and garden details.", options: STYLES },
+  { kind: "single", key: "era", title: "How old should it feel?", subtitle: "A brand new build or a house with a long history.", options: ERAS },
+  { kind: "single", key: "palette", title: "Choose the colors", subtitle: "Traditional uses the real colors of your style.", options: PALETTES },
   { kind: "single", key: "material", title: "Preferred wall material", subtitle: "Overrides the style default if you pick one.", options: MATERIALS },
   { kind: "floors", title: "How many floors?", subtitle: "Taller houses spread windows over more levels." },
   { kind: "single", key: "light", title: "How much natural light?", subtitle: "Used for the window count if no image is analyzed.", options: LIGHTS },
@@ -112,13 +123,17 @@ export default function QuestionnairePage() {
       <div className="mt-8">
         {step.kind === "single" && (
           <div className="grid gap-3 sm:grid-cols-2">
-            {step.options.map((o) => {
+            {(step.key === "style" ? step.options.filter((o) => stylesFor(answers.tradition).includes(o.value as never)) : step.options).map((o) => {
               const pal = step.key === "palette" ? PALETTES.find((p) => p.value === o.value) : undefined;
               return (
                 <Card
                   key={o.value}
                   selected={answers[step.key] === o.value}
-                  onClick={() => updateAnswers({ [step.key]: o.value } as Partial<Answers>)}
+                  onClick={() => {
+                    const patch = { [step.key]: o.value } as Partial<Answers>;
+                    if (step.key === "tradition" && answers.style && STYLE_INFO[answers.style].tradition !== o.value) patch.style = undefined;
+                    updateAnswers(patch);
+                  }}
                   title={o.label}
                   description={o.description}
                 >
@@ -127,7 +142,14 @@ export default function QuestionnairePage() {
                       Suggested
                     </span>
                   )}
-                  {pal && (
+                  {pal && pal.value === "traditional" && answers.style && (
+                    <div className="mt-3 flex gap-1.5">
+                      {Object.values(STYLE_INFO[answers.style].colors).map((c, k) => (
+                        <span key={k} className="h-6 w-6 rounded-full border border-black/10" style={{ background: c }} />
+                      ))}
+                    </div>
+                  )}
+                  {pal && pal.swatch.length > 0 && (
                     <div className="mt-3 flex gap-1.5">
                       {pal.swatch.map((c) => (
                         <span key={c} className="h-6 w-6 rounded-full border border-black/10" style={{ background: c }} />
@@ -142,7 +164,7 @@ export default function QuestionnairePage() {
 
         {step.kind === "single" && step.key === "style" && suggested && (
           <p className="mt-4 text-sm text-neutral-500">
-            Suggestion based on your setting and lifestyle. Pick whatever you like best.
+            Suggestion based on your setting. Pick whatever you like best.
           </p>
         )}
 
@@ -231,22 +253,26 @@ export default function QuestionnairePage() {
 
         {step.kind === "review" && (
           <dl className="divide-y divide-neutral-100 rounded-xl border border-neutral-200 bg-white">
-            {[
-              ["Setting", labelOf(SETTINGS, answers.setting), 0],
-              ["Household", labelOf(HOUSEHOLDS, answers.household), 1],
-              ["Lifestyle", labelOf(LIFESTYLES, answers.lifestyle), 2],
-              ["Style", labelOf(STYLES, answers.style), 3],
-              ["Palette", labelOf(PALETTES, answers.palette), 4],
-              ["Material", labelOf(MATERIALS, answers.material), 5],
-              ["Floors", answers.floors ? String(answers.floors) : undefined, 6],
-              ["Natural light", labelOf(LIGHTS, answers.light), 7],
-              ["Features", answers.features.length ? answers.features.map((f) => labelOf(FEATURES, f)).join(", ") : "None", 8],
+            {(
               [
-                "Demographics",
-                answers.demographics.ethnicity || answers.demographics.ageRange ? "Provided (not used for design)" : "Skipped",
-                9,
-              ],
-            ].map(([k, v, idx]) => (
+                ["Setting", labelOf(SETTINGS, answers.setting), "setting"],
+                ["Household", labelOf(HOUSEHOLDS, answers.household), "household"],
+                ["Lifestyle", labelOf(LIFESTYLES, answers.lifestyle), "lifestyle"],
+                ["Architecture", labelOf(TRADITIONS, answers.tradition), "tradition"],
+                ["Style", labelOf(STYLES, answers.style), "style"],
+                ["Age", labelOf(ERAS, answers.era), "era"],
+                ["Colors", labelOf(PALETTES, answers.palette), "palette"],
+                ["Material", labelOf(MATERIALS, answers.material), "material"],
+                ["Floors", answers.floors ? String(answers.floors) : undefined, "floors"],
+                ["Natural light", labelOf(LIGHTS, answers.light), "light"],
+                ["Features", answers.features.length ? answers.features.map((f) => labelOf(FEATURES, f)).join(", ") : "None", "features"],
+                [
+                  "Demographics",
+                  answers.demographics.ethnicity || answers.demographics.ageRange ? "Provided (not used for design)" : "Skipped",
+                  "demographics",
+                ],
+              ] as [string, string | undefined, string][]
+            ).map(([k, v, key]) => [k, v, STEPS.findIndex((st) => (st.kind === "single" ? st.key : st.kind) === key)] as const).map(([k, v, idx]) => (
               <div key={k as string} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
                 <dt className="text-neutral-500">{k}</dt>
                 <dd className="flex items-center gap-3 text-right font-medium">

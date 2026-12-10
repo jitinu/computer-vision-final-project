@@ -6,8 +6,11 @@ import type {
   MaterialChoice,
   PaletteId,
   Setting,
+  Era,
   Style,
+  Tradition,
 } from "./types";
+import { STYLE_INFO, TRADITION_INFO } from "./styles";
 
 export interface Option<T extends string | number> {
   value: T;
@@ -20,6 +23,7 @@ export const SETTINGS: Option<Setting>[] = [
   { value: "forest", label: "Forest", description: "Tall pines and quiet trails" },
   { value: "city", label: "City", description: "Close to everything, compact lot" },
   { value: "suburb", label: "Suburb", description: "Green lawns and friendly streets" },
+  { value: "countryside", label: "Countryside", description: "Open meadows and big skies" },
 ];
 
 export const HOUSEHOLDS: Option<Household>[] = [
@@ -36,14 +40,25 @@ export const LIFESTYLES: Option<Lifestyle>[] = [
   { value: "remote", label: "Works from home", description: "Needs a dedicated workspace" },
 ];
 
-export const STYLES: Option<Style>[] = [
-  { value: "modern", label: "Modern", description: "Flat roof, large glass, clean lines" },
-  { value: "colonial", label: "Colonial", description: "Symmetric, gabled, shuttered windows" },
-  { value: "cabin", label: "Cabin", description: "Steep roof, log walls, stone chimney" },
-  { value: "minimalist", label: "Minimalist", description: "Simple volume, single sloped roof" },
+export const TRADITIONS: Option<Tradition>[] = (Object.keys(TRADITION_INFO) as Tradition[]).map((value) => ({
+  value,
+  ...TRADITION_INFO[value],
+}));
+
+export const STYLES: Option<Style>[] = (Object.keys(STYLE_INFO) as Style[]).map((value) => ({
+  value,
+  label: STYLE_INFO[value].label,
+  description: STYLE_INFO[value].description,
+}));
+
+export const ERAS: Option<Era>[] = [
+  { value: "new", label: "Brand new", description: "Fresh paint, crisp edges, clean materials" },
+  { value: "classic", label: "Lived in", description: "A few years of sun and rain" },
+  { value: "historic", label: "Old and historic", description: "Weathered walls, mossy roof, grown-in garden" },
 ];
 
 export const PALETTES: (Option<PaletteId> & { swatch: string[] })[] = [
+  { value: "traditional", label: "Traditional colors", description: "The authentic colors of your style", swatch: [] },
   { value: "warm", label: "Warm earth", description: "Sand, terracotta, walnut", swatch: ["#d9c3a5", "#7a3b2e", "#c8763d", "#5b3a29"] },
   { value: "coastal", label: "Cool coastal", description: "White, slate blue, sea glass", swatch: ["#e8eef2", "#3d5a73", "#8fb8c9", "#2f6f8f"] },
   { value: "monochrome", label: "Monochrome", description: "Whites, greys and black", swatch: ["#e5e5e5", "#2b2b2b", "#9a9a9a", "#111111"] },

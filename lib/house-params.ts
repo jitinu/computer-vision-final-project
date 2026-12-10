@@ -1,7 +1,8 @@
-import { HOUSEHOLDS, LIFESTYLES, PALETTES, SETTINGS, STYLES, labelOf } from "./options";
-import type { Answers, DetectionResult, PaletteId, Setting, Style } from "./types";
+import { ERAS, HOUSEHOLDS, LIFESTYLES, PALETTES, SETTINGS, labelOf } from "./options";
+import { STYLE_INFO, stylesFor } from "./styles";
+import type { Answers, DetectionResult, Era, PaletteId, Setting, Style } from "./types";
 
-export type RoofType = "flat" | "gable" | "aframe" | "shed";
+export type RoofType = "flat" | "gable" | "aframe" | "shed" | "hip" | "curved-hip";
 export type WallTexture = "siding" | "logs" | "brick" | "stone" | "stucco";
 
 export interface Colors {
@@ -21,8 +22,15 @@ export interface Driver {
 
 export interface HouseParams {
   style: Style;
+  era: Era;
   roof: RoofType;
   roofHeight: number;
+  /** Hip roofs: concave sag (0 = straight), corner lift in meters and eave overhang. */
+  roofCurve: number;
+  roofUpturn: number;
+  roofOverhang: number;
+  /** Height of the raised stone or wood platform the house stands on. */
+  base: number;
   wallTexture: WallTexture;
   floors: number;
   floorHeight: number;
@@ -47,28 +55,12 @@ export interface HouseParams {
   drivers: Driver[];
 }
 
-const PALETTE_COLORS: Record<PaletteId, Colors> = {
+const PALETTE_COLORS: Record<Exclude<PaletteId, "traditional">, Colors> = {
   warm: { wall: "#d9c3a5", roof: "#7a3b2e", trim: "#f4ede1", door: "#5b3a29", accent: "#c8763d" },
   coastal: { wall: "#e8eef2", roof: "#3d5a73", trim: "#ffffff", door: "#2f6f8f", accent: "#8fb8c9" },
   monochrome: { wall: "#e5e5e5", roof: "#2b2b2b", trim: "#111111", door: "#1a1a1a", accent: "#9a9a9a" },
   bold: { wall: "#f2c14e", roof: "#264653", trim: "#ffffff", door: "#e76f51", accent: "#2a9d8f" },
 };
-
-const STYLE_ROOF: Record<Style, RoofType> = {
-  modern: "flat",
-  colonial: "gable",
-  cabin: "aframe",
-  minimalist: "shed",
-};
-
-const STYLE_TEXTURE: Record<Style, WallTexture> = {
-  modern: "stucco",
-  colonial: "siding",
-  cabin: "logs",
-  minimalist: "stucco",
-};
-
-const STYLE_FLOORS: Record<Style, number> = { modern: 2, colonial: 2, cabin: 1, minimalist: 1 };
 
 const FOOTPRINT: Record<string, [number, number]> = {
   "1": [8, 6],
@@ -77,11 +69,11 @@ const FOOTPRINT: Record<string, [number, number]> = {
   "5+": [13, 9],
 };
 
-const ROOF_LABEL: Record<RoofType, string> = {
-  flat: "flat roof with overhang",
-  gable: "symmetric gable roof",
-  aframe: "steep A-frame roof",
-  shed: "single-slope shed roof",
+const ROOF_SHAPE: Partial<Record<Style, { curve: number; upturn: number; overhang: number; height: number; base: number }>> = {
+  hanok: { curve: 0.75, upturn: 0.75, overhang: 1.5, height: 0.37, base: 0.7 },
+  japanese: { curve: 0.4, upturn: 0.25, overhang: 1.3, height: 0.33, base: 0.55 },
+  chinese: { curve: 0.9, upturn: 1.1, overhang: 1.7, height: 0.42, base: 0.6 },
+  mediterranean: { curve: 0, upturn: 0, overhang: 0.6, height: 0.3, base: 0 },
 };
 
 const TEXTURE_LABEL: Record<WallTexture, string> = {
@@ -97,19 +89,20 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
   const src = (v: unknown) => (v === undefined ? "default" : "questionnaire") as Driver["source"];
 
   const style: Style = a.style ?? "modern";
-  const roof = STYLE_ROOF[style];
-  const shutters = style === "colonial";
-  const chimney = style !== "minimalist";
+  const info = STYLE_INFO[style];
+  const roof = info.roof;
+  const { shutters, chimney } = info;
+  drivers.push({ input: "Style", value: info.label, effect: info.effect, source: src(a.style) });
+
+  const era: Era = a.era ?? "new";
   drivers.push({
-    input: "Style",
-    value: labelOf(STYLES, style)!,
-    effect: `${ROOF_LABEL[roof]}${shutters ? ", window shutters" : ""}${
-      style === "modern" ? ", stone column, cantilevered slabs and floor-to-ceiling glass" : chimney ? ", chimney" : ""
-    }`,
-    source: src(a.style),
+    input: "Age",
+    value: labelOf(ERAS, era)!,
+    effect: { new: "clean, freshly painted materials", classic: "slightly weathered walls and roof", historic: "weathered walls, mossy roof and overgrown planting" }[era],
+    source: src(a.era),
   });
 
-  let wallTexture = STYLE_TEXTURE[style];
+  let wallTexture = info.wall;
   if (a.material && a.material !== "auto") {
     wallTexture = a.material === "wood" ? (style === "cabin" ? "logs" : "siding") : a.material;
   }
@@ -121,12 +114,12 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
     source: a.material && a.material !== "auto" ? "questionnaire" : "default",
   });
 
-  const paletteId: PaletteId = a.palette ?? "warm";
-  const colors = PALETTE_COLORS[paletteId];
+  const paletteId: PaletteId = a.palette ?? "traditional";
+  const colors = paletteId === "traditional" ? info.colors : PALETTE_COLORS[paletteId];
   drivers.push({
     input: "Color palette",
     value: labelOf(PALETTES, paletteId)!,
-    effect: style === "modern" ? "facade, slab, door and accent colors" : "wall, roof, trim, door and accent colors",
+    effect: paletteId === "traditional" ? `traditional ${info.label} colors` : "wall, roof, trim, door and accent colors",
     source: src(a.palette),
   });
 
@@ -139,7 +132,7 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
     source: src(a.household),
   });
 
-  const floors = a.floors ?? STYLE_FLOORS[style];
+  const floors = a.floors ?? info.floors;
   drivers.push({
     input: "Floors",
     value: String(floors),
@@ -184,6 +177,7 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
     forest: "woodland backdrop and pine trees",
     city: "city street backdrop, sidewalk and street trees",
     suburb: "garden backdrop, lawn, street and trees",
+    countryside: "meadow backdrop, open fields and scattered trees",
   };
   drivers.push({
     input: "Setting",
@@ -213,7 +207,14 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
     garden: "hedges, flower beds and trees",
     pool: "backyard pool with deck",
     office: "backyard office studio",
-    balcony: floors > 1 ? "upper floor balcony with railing" : "raised front terrace (single storey)",
+    balcony:
+      floors > 1
+        ? style === "mediterranean"
+          ? "upper terrace with iron railing over the loggia"
+          : "upper floor balcony with railing"
+        : ["hanok", "japanese", "chinese", "victorian", "mediterranean"].includes(style)
+          ? "covered front veranda (single storey)"
+          : "raised front terrace (single storey)",
   };
   for (const f of a.features) {
     drivers.push({ input: "Must-have", value: f === "office" ? "home office" : f, effect: featureEffect[f], source: "questionnaire" });
@@ -229,12 +230,26 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
     });
   }
 
-  const roofHeight = roof === "aframe" ? depth * 0.75 : roof === "gable" ? depth * 0.42 : roof === "shed" ? 1.4 : 0;
+  const shape = ROOF_SHAPE[style];
+  const roofHeight = shape
+    ? depth * shape.height
+    : roof === "aframe"
+      ? depth * 0.75
+      : roof === "gable"
+        ? depth * (style === "victorian" || style === "tudor" ? 0.55 : 0.42)
+        : roof === "shed"
+          ? 1.4
+          : 0;
 
   return {
     style,
+    era,
     roof,
     roofHeight,
+    roofCurve: shape?.curve ?? 0,
+    roofUpturn: shape?.upturn ?? 0,
+    roofOverhang: shape?.overhang ?? 0.5,
+    base: shape?.base ?? 0,
     wallTexture,
     floors,
     floorHeight: 3,
@@ -259,11 +274,17 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
   };
 }
 
-/** Lightly suggests a style from setting and lifestyle (never from demographics). */
+const SETTING_PREFS: Record<Setting, Style[]> = {
+  forest: ["cabin", "japanese", "tudor", "hanok", "modern"],
+  beach: ["modern", "mediterranean", "minimalist", "japanese", "colonial"],
+  city: ["minimalist", "modern", "victorian", "chinese", "colonial"],
+  suburb: ["colonial", "victorian", "modern", "hanok", "cabin"],
+  countryside: ["hanok", "tudor", "cabin", "mediterranean", "chinese", "minimalist", "colonial"],
+};
+
+/** Lightly suggests a style within the chosen tradition from the setting (never from demographics). */
 export function suggestStyle(a: Answers): Style | undefined {
   if (!a.setting) return undefined;
-  if (a.setting === "forest") return "cabin";
-  if (a.setting === "beach") return a.lifestyle === "entertainer" ? "modern" : "minimalist";
-  if (a.setting === "city") return a.lifestyle === "quiet" ? "minimalist" : "modern";
-  return "colonial";
+  const allowed = stylesFor(a.tradition);
+  return SETTING_PREFS[a.setting].find((s) => allowed.includes(s)) ?? allowed[0];
 }

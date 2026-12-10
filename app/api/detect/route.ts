@@ -3,19 +3,33 @@ import { NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const DEFAULT_URL = "http://127.0.0.1:8000/detect";
+const LOCAL_URL = "http://127.0.0.1:8000/detect";
 
-function modelUrl() {
-  return (process.env.CV_API_URL || process.env.NEXT_PUBLIC_CV_API_URL || DEFAULT_URL).trim();
+/**
+ * Where the detector lives: CV_API_URL if set (e.g. Colab + ngrok), the Python function
+ * at /api/py on Vercel, or the local cv-server during development.
+ */
+function modelUrl(req: Request) {
+  const custom = (process.env.CV_API_URL || process.env.NEXT_PUBLIC_CV_API_URL || "").trim();
+  if (custom) return { detect: custom, health: new URL("/", custom).toString() };
+  if (process.env.VERCEL) {
+    const url = new URL("/api/py", req.url).toString();
+    return { detect: url, health: url };
+  }
+  return { detect: LOCAL_URL, health: new URL("/", LOCAL_URL).toString() };
 }
 
-const headers = { "ngrok-skip-browser-warning": "true" };
+const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+const headers: Record<string, string> = {
+  "ngrok-skip-browser-warning": "true",
+  ...(bypass ? { "x-vercel-protection-bypass": bypass } : {}),
+};
 
 /** Reports whether the Python detector is reachable. */
-export async function GET() {
-  const url = modelUrl();
+export async function GET(req: Request) {
+  const { health } = modelUrl(req);
   try {
-    const res = await fetch(new URL("/", url), { headers, signal: AbortSignal.timeout(3000), cache: "no-store" });
+    const res = await fetch(health, { headers, signal: AbortSignal.timeout(process.env.VERCEL ? 15_000 : 3000), cache: "no-store" });
     return NextResponse.json({ connected: res.status < 500 });
   } catch {
     return NextResponse.json({ connected: false });
@@ -32,7 +46,7 @@ export async function POST(req: Request) {
   const out = new FormData();
   out.append("file", file, file instanceof File ? file.name : "drawing.png");
   try {
-    const res = await fetch(modelUrl(), {
+    const res = await fetch(modelUrl(req).detect, {
       method: "POST",
       body: out,
       headers,

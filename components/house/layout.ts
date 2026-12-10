@@ -1,4 +1,5 @@
 import type { HouseParams } from "@/lib/house-params";
+import { STYLE_INFO } from "@/lib/styles";
 
 export type Face = "front" | "back" | "right" | "left";
 
@@ -9,12 +10,9 @@ export interface Opening {
   kind: "window" | "door" | "balcony-door";
 }
 
-export const WINDOW_SIZE: Record<HouseParams["style"], [number, number]> = {
-  modern: [1.8, 2.2],
-  colonial: [0.95, 1.5],
-  cabin: [1.0, 1.2],
-  minimalist: [1.5, 1.9],
-};
+export const WINDOW_SIZE = Object.fromEntries(
+  Object.entries(STYLE_INFO).map(([k, v]) => [k, v.window]),
+) as Record<HouseParams["style"], [number, number]>;
 
 export function faceLength(p: HouseParams, face: Face) {
   return face === "front" || face === "back" ? p.width : p.depth;

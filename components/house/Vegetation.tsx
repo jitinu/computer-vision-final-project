@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { seeded } from "@/lib/textures";
 import { useMats } from "./materials";
 
-export type PlantKind = "round" | "conifer" | "palm" | "bush" | "flowers";
+export type PlantKind = "round" | "conifer" | "palm" | "bush" | "flowers" | "maple" | "cypress";
 export interface PlantSpec {
   kind: PlantKind;
   x: number;
@@ -169,6 +169,7 @@ export function Vegetation({ items, seed = 1 }: { items: PlantSpec[]; seed?: num
     const flower = leafTexture(seed * 17 + 3, [90, 130], ["#e85d75", "#ffffff", "#f2c14e", "#b77ee0"]);
     const needles = needleTexture(seed * 7 + 5);
     const frond = frondTexture();
+    const maple = leafTexture(seed * 19 + 11, [-8, 28]);
     const card = (map: THREE.Texture) =>
       new THREE.MeshStandardMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85 });
     const plane = new THREE.PlaneGeometry(1, 1);
@@ -179,17 +180,18 @@ export function Vegetation({ items, seed = 1 }: { items: PlantSpec[]; seed?: num
       flowerMat: card(flower),
       needleMat: card(needles),
       frondMat: card(frond),
+      mapleMat: card(maple),
       plane,
       frondGeo,
       trunk,
-      textures: [leaf, flower, needles, frond],
+      textures: [leaf, flower, needles, frond, maple],
     };
   }, [seed]);
 
   useLayoutEffect(
     () => () => {
       res.textures.forEach((t) => t.dispose());
-      [res.leafMat, res.flowerMat, res.needleMat, res.frondMat].forEach((x) => x.dispose());
+      [res.leafMat, res.flowerMat, res.needleMat, res.frondMat, res.mapleMat].forEach((x) => x.dispose());
       [res.plane, res.frondGeo, res.trunk].forEach((x) => x.dispose());
     },
     [res],
@@ -204,12 +206,37 @@ export function Vegetation({ items, seed = 1 }: { items: PlantSpec[]; seed?: num
     const needles: THREE.Matrix4[] = [];
     const needleColors: THREE.Color[] = [];
     const fronds: THREE.Matrix4[] = [];
+    const maples: THREE.Matrix4[] = [];
     const tint = (base: number) => new THREE.Color().setHSL(0.25 + (rand() - 0.5) * 0.05, 0.25 + rand() * 0.2, base + rand() * 0.15);
 
     for (const it of items) {
       const { x, z, s } = it;
       const y0 = it.y ?? 0;
-      if (it.kind === "round") {
+      if (it.kind === "maple") {
+        const th = 1.6 * s;
+        trunks.push(mat4([x, y0, z], [0, 0, 0.08], [0.14 * s, th + 0.8 * s, 0.14 * s]));
+        const cy = y0 + th + 0.9 * s;
+        for (let i = 0; i < 70; i++) {
+          const u = rand() * Math.PI * 2, v = Math.acos(2 * rand() - 1), r = 0.5 + rand() * 0.5;
+          const px = x + Math.sin(v) * Math.cos(u) * 2.0 * s * r;
+          const py = cy + Math.cos(v) * 1.0 * s * r;
+          const pz = z + Math.sin(v) * Math.sin(u) * 2.0 * s * r;
+          const sz = (1.0 + rand() * 0.6) * s;
+          maples.push(mat4([px, py, pz], [rand() * Math.PI, rand() * Math.PI, rand() * Math.PI], [sz, sz, sz]));
+        }
+      } else if (it.kind === "cypress") {
+        const h = 8 * s;
+        trunks.push(mat4([x, y0, z], [0, 0, 0], [0.12 * s, h * 0.6, 0.12 * s]));
+        for (let i = 0; i < 150; i++) {
+          const t = rand();
+          const py = y0 + 0.5 * s + t * (h - 0.5 * s);
+          const rad = Math.sin(Math.min(1, (1 - t) * 1.3) * Math.PI * 0.5) * 0.75 * s * (0.4 + rand() * 0.6);
+          const a = rand() * Math.PI * 2;
+          const sz = 1.1 * s;
+          needles.push(mat4([x + Math.cos(a) * rad, py, z + Math.sin(a) * rad], [-0.2 - rand() * 0.3, -a + Math.PI / 2, (rand() - 0.5) * 0.4], [sz * 0.8, sz * 1.3, sz], "YXZ"));
+          needleColors.push(tint(0.45));
+        }
+      } else if (it.kind === "round") {
         const th = 2.4 * s;
         trunks.push(mat4([x, y0, z], [0, 0, 0], [0.2 * s, th + 0.6 * s, 0.2 * s]));
         const cy = y0 + th + 1.2 * s;
@@ -271,7 +298,7 @@ export function Vegetation({ items, seed = 1 }: { items: PlantSpec[]; seed?: num
         }
       }
     }
-    return { trunks, leaves, leafColors, flowers, needles, needleColors, fronds };
+    return { trunks, leaves, leafColors, flowers, needles, needleColors, fronds, maples };
   }, [items, seed]);
 
   return (
@@ -281,6 +308,7 @@ export function Vegetation({ items, seed = 1 }: { items: PlantSpec[]; seed?: num
       <InstancedSet geometry={res.plane} material={res.flowerMat} matrices={data.flowers} />
       <InstancedSet geometry={res.plane} material={res.needleMat} matrices={data.needles} colors={data.needleColors} />
       <InstancedSet geometry={res.frondGeo} material={res.frondMat} matrices={data.fronds} />
+      <InstancedSet geometry={res.plane} material={res.mapleMat} matrices={data.maples} />
     </group>
   );
 }
