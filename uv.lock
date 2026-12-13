@@ -57,6 +57,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "lazy-loader" },
     { name = "numpy" },
     { name = "pillow" },
     { name = "python-multipart" },
@@ -66,10 +67,11 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi" },
+    { name = "lazy-loader" },
     { name = "numpy" },
     { name = "pillow" },
     { name = "python-multipart" },
-    { name = "scikit-image" },
+    { name = "scikit-image", specifier = "==0.26.0" },
 ]
 
 [[package]]

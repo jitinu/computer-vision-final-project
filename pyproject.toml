@@ -6,7 +6,8 @@ requires-python = ">=3.12"
 dependencies = [
   "fastapi",
   "python-multipart",
-  "scikit-image",
+  "lazy_loader",
+  "scikit-image==0.26.0",  # must match api/_skimage_stubs.json
   "numpy",
   "pillow",
 ]

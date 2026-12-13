@@ -171,6 +171,11 @@ export default function DrawPage() {
             </section>
           ) : (
             <section className="rounded-2xl border border-black/5 bg-white p-6 shadow-sm">
+              {detection.source !== "live" && (
+                <p className="mb-3 rounded-lg bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+                  Demo mode: the detector could not be reached, so these are sample results, not a real reading of your drawing.
+                </p>
+              )}
               <div
                 className={`rounded-lg px-3 py-2 text-sm font-medium ${
                   detection.is_house ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"
