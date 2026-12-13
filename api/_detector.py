@@ -227,6 +227,11 @@ def detect(pil_image: Image.Image) -> dict:
         return [round(float(v) / SIZE, 4) for v in (x1, y1, x2, y2)]
 
     boxes = [{"label": "house", "box": norm(house_left, max(house_top, 0), house_right, house_bottom)}]
+    # Extra output only (does not affect detection): the roof triangle found above, so the
+    # website can match the drawn roof pitch. b and d are the two roof lines' peak ends.
+    wall_top = min(left[0][1], right[0][1])
+    peak_y = max(min(b[1], d[1]), 0)
+    boxes.append({"label": "roof", "box": norm(house_left, peak_y, house_right, wall_top)})
     for top, x1, bottom, x2 in windows:
         boxes.append({"label": "window", "box": norm(x1, top, x2, bottom)})
     for (x1, x2), top in zip(doors, door_tops):

@@ -7,6 +7,7 @@ const COLORS: Record<string, string> = {
   house: "#10b981",
   window: "#0ea5e9",
   door: "#f59e0b",
+  roof: "#ef4444",
 };
 
 /** Draws detection boxes over the uploaded image. Accepts pixel or normalized (0-1) coordinates. */

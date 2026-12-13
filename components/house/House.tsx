@@ -4,7 +4,9 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { HouseParams } from "@/lib/house-params";
 import { makeGarageDoorTexture } from "@/lib/textures";
-import { isEastAsian } from "@/lib/styles";
+import { isEastAsian, isSoutheastAsian } from "@/lib/styles";
+import { Extras } from "./Extras";
+import { BalineseShell, FilipinoShell, IndianShell, isStilted, SplitGate, StiltBase, stiltFront, stiltFrontDepth, ThaiShell, VietnameseShell } from "./Regional";
 import {
   AsianShell,
   faceTransform,
@@ -86,9 +88,67 @@ function ArchWindow({ w, h, shutters }: { w: number; h: number; shutters: boolea
   );
 }
 
-function Window({ p, x, y }: { p: HouseParams; x: number; y: number }) {
-  const [w, h] = WINDOW_SIZE[p.style];
+/** Wooden window opening with open leaves (Thai, Vietnamese, Balinese) or a propped awning (bahay kubo). */
+function TimberWindow({ p, w, h }: { p: HouseParams; w: number; h: number }) {
+  const frame: MaterialName = "timber";
+  if (p.style === "filipino") {
+    return (
+      <group>
+        <TBox size={[w, h, 0.03]} mat="glass" position={[0, 0, 0.05]} cast={false} />
+        {[-1, 1].map((s) => (
+          <TBox key={s} size={[0.1, h + 0.1, 0.12]} mat="bamboo" position={[(s * (w + 0.1)) / 2, 0, 0.06]} />
+        ))}
+        <TBox size={[w + 0.3, 0.1, 0.12]} mat="bamboo" position={[0, -h / 2 - 0.05, 0.06]} />
+        <group position={[0, h / 2 + 0.05, 0.08]} rotation={[-1.0, 0, 0]}>
+          <TBox size={[w + 0.25, 0.06, h * 0.95]} mat="thatch" position={[0, 0, h * 0.47]} />
+        </group>
+        {[-1, 1].map((s) => (
+          <TBox key={`p${s}`} size={[0.04, 0.04, h * 0.95]} mat="bamboo" position={[s * (w / 2), h / 2 - 0.38 * h, 0.5 * h]} rotation={[0.55, 0, 0]} cast={false} />
+        ))}
+      </group>
+    );
+  }
+  const leaf: MaterialName = p.style === "balinese" ? "timber" : "teak";
+  return (
+    <group>
+      <TBox size={[w, h, 0.03]} mat="glass" position={[0, 0, 0.05]} cast={false} />
+      {Array.from({ length: 3 }).map((_, i) => (
+        <TBox key={i} size={[0.04, h, 0.05]} mat={frame} position={[-w / 2 + (w * (i + 1)) / 4, 0, 0.09]} cast={false} />
+      ))}
+      <TBox size={[w + 0.3, 0.14, 0.18]} mat={frame} position={[0, h / 2 + 0.07, 0.07]} />
+      <TBox size={[w + 0.3, 0.12, 0.22]} mat={frame} position={[0, -h / 2 - 0.06, 0.08]} />
+      {[-1, 1].map((s) => (
+        <TBox key={s} size={[0.12, h, 0.16]} mat={frame} position={[(s * (w + 0.12)) / 2, 0, 0.07]} />
+      ))}
+      {[-1, 1].map((s) => (
+        <group key={`l${s}`} position={[s * (w / 2 + 0.14), 0, 0.12]} rotation={[0, s * -0.35, 0]}>
+          <TBox size={[w / 2, h, 0.05]} mat={leaf} position={[s * (w / 4), 0, 0]} />
+          {p.style === "balinese" && <TBox size={[w / 2 - 0.12, 0.05, 0.06]} mat="gold" position={[s * (w / 4), 0, 0.02]} cast={false} />}
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function Window({ p, x, y, w: ow, h: oh }: { p: HouseParams; x: number; y: number; w?: number; h?: number }) {
+  const [dw, dh] = WINDOW_SIZE[p.style];
+  const w = ow ?? dw;
+  const h = oh ?? dh;
   const flat = isFlat(p);
+  if (isSoutheastAsian(p.style)) {
+    return (
+      <group position={[x, y, 0]}>
+        <TimberWindow p={p} w={w} h={h} />
+      </group>
+    );
+  }
+  if (p.style === "indian") {
+    return (
+      <group position={[x, y, 0]}>
+        <ArchWindow w={w} h={Math.max(h, w * 0.8)} shutters={false} />
+      </group>
+    );
+  }
   if (isEastAsian(p.style)) {
     return (
       <group position={[x, y, 0]}>
@@ -155,19 +215,42 @@ function Door({ p, x, glass }: { p: HouseParams; x: number; glass?: boolean }) {
       </group>
     );
   }
-  if (p.style === "mediterranean") {
-    const dw = 1.3, dh = 2.5;
+  if (isSoutheastAsian(p.style)) {
+    const dw = p.style === "filipino" ? 0.95 : 1.4, dh = p.style === "filipino" ? 2.0 : 2.3;
+    const leaf: MaterialName = p.style === "filipino" ? "bamboo" : p.style === "balinese" ? "door" : "teak";
+    return (
+      <group position={[x, 0, 0]}>
+        {[-1, 1].map((s) => (
+          <group key={s}>
+            <TBox size={[dw / 2 - 0.02, dh, 0.08]} mat={leaf} position={[(s * dw) / 4, dh / 2, 0.05]} />
+            {[0.5, 1.3, 1.95].map((py) => (
+              <TBox key={py} size={[dw / 2 - 0.18, 0.4, 0.03]} mat={p.style === "balinese" ? "gold" : "timber"} position={[(s * dw) / 4, py, 0.1]} cast={false} />
+            ))}
+          </group>
+        ))}
+        <TBox size={[dw + 0.36, 0.2, 0.18]} mat="timber" position={[0, dh + 0.1, 0.07]} />
+        {[-1, 1].map((s) => (
+          <TBox key={`j${s}`} size={[0.16, dh, 0.18]} mat={p.style === "balinese" ? "cutStone" : "timber"} position={[(s * (dw + 0.16)) / 2, dh / 2, 0.07]} />
+        ))}
+        {p.style === "balinese" && <TBox size={[dw + 0.6, 0.5, 0.22]} mat="cutStone" position={[0, dh + 0.45, 0.08]} />}
+      </group>
+    );
+  }
+  if (p.style === "mediterranean" || p.style === "indian") {
+    const indian = p.style === "indian";
+    const dw = indian ? 1.6 : 1.3, dh = indian ? 2.7 : 2.5;
+    const frame: MaterialName = indian ? "trim" : "cutStone";
     return (
       <group position={[x, 0, 0]}>
         <TBox size={[dw, dh - dw / 2, 0.08]} mat="door" position={[0, (dh - dw / 2) / 2, 0.04]} />
         <mesh position={[0, dh - dw / 2, 0.081]} material={m.door}>
           <circleGeometry args={[dw / 2, 24, 0, Math.PI]} />
         </mesh>
-        <mesh position={[0, dh - dw / 2, 0.1]} material={m.cutStone}>
+        <mesh position={[0, dh - dw / 2, 0.1]} material={m[frame]}>
           <ringGeometry args={[dw / 2, dw / 2 + 0.2, 24, 1, 0, Math.PI]} />
         </mesh>
         {[-1, 1].map((s) => (
-          <TBox key={s} size={[0.2, dh - dw / 2, 0.12]} mat="cutStone" position={[(s * (dw + 0.2)) / 2, (dh - dw / 2) / 2, 0.06]} />
+          <TBox key={s} size={[0.2, dh - dw / 2, 0.12]} mat={frame} position={[(s * (dw + 0.2)) / 2, (dh - dw / 2) / 2, 0.06]} />
         ))}
         <mesh position={[dw * 0.3, 1.1, 0.12]} material={m.iron}>
           <torusGeometry args={[0.07, 0.012, 8, 20]} />
@@ -209,7 +292,7 @@ function Openings({ p, openings }: { p: HouseParams; openings: Opening[] }) {
               .filter((o) => o.face === face)
               .map((o, i) => {
                 const base = o.floor * p.floorHeight;
-                if (o.kind === "window") return <Window key={i} p={p} x={o.t} y={base + p.floorHeight * 0.52} />;
+                if (o.kind === "window") return <Window key={i} p={p} x={o.t} y={base + p.floorHeight * 0.52} w={o.w} h={o.h} />;
                 return (
                   <group key={i} position={[0, base, 0]}>
                     <Door p={p} x={o.t} glass={o.kind === "balcony-door"} />
@@ -528,6 +611,21 @@ function plantsFor(p: HouseParams, doorT: number, frontOffset: number): PlantSpe
         [W / 2 + 1.2, D / 2 + frontOffset + 5.5],
       ])
         out.push({ kind: "bush", x: bx, z: bz, s: 0.8 });
+    } else if (isSoutheastAsian(p.style)) {
+      out.push({ kind: "palm", x: -W / 2 - 2.5, z: D / 2 + frontOffset + 1, s: 1 });
+      out.push({ kind: "palm", x: W / 2 + 2.8, z: -D / 2 + 0.5, s: 1.15 });
+      out.push({ kind: "palm", x: W / 2 + 6, z: -D / 2 - 3, s: 0.9 });
+      out.push({ kind: "round", x: W / 2 + 2, z: D / 2 + frontOffset + 4.5, s: 0.7 });
+      for (const [bx, bz] of [
+        [-W / 2 - 1, D / 2 + 0.8],
+        [W / 2 + 1, D / 2 + 0.8],
+        [-W / 2 - 1.2, -D / 2 - 1],
+      ])
+        out.push({ kind: "bush", x: bx, z: bz, s: 1 });
+    } else if (p.style === "indian") {
+      out.push({ kind: "round", x: -W / 2 - 3, z: -D / 2 - 1.5, s: 1.1 });
+      out.push({ kind: "palm", x: W / 2 + 3, z: -D / 2 - 1, s: 1 });
+      for (const s of [-1, 1]) out.push({ kind: "flowers", x: doorT + s * 2.2, z: D / 2 + frontOffset + 0.9, s: 0.9, y: 0.1 });
     } else if (p.style === "mediterranean") {
       out.push({ kind: "cypress", x: -W / 2 - 1.6, z: D / 2 + 1.5, s: 1 });
       out.push({ kind: "cypress", x: W / 2 + 1.8, z: -D / 2 + 0.5, s: 1 });
@@ -539,6 +637,20 @@ function plantsFor(p: HouseParams, doorT: number, frontOffset: number): PlantSpe
       out.push({ kind: "round", x: W / 2 + (p.pool ? 9.5 : 3), z: -D / 2 - 3, s: 1 });
       out.push({ kind: "bush", x: W / 2 + 1.5, z: D / 2 + 1.2, s: 1.1 });
       out.push({ kind: "bush", x: p.garage ? -W / 2 - 4.8 : -W / 2 - 1.2, z: D / 2 + 1.2, s: 1.1 });
+    }
+  }
+  if (p.extras.includes("fruit-trees")) {
+    for (const [fx, fz] of [
+      [-W / 2 - 6, -D / 2 - 5],
+      [-W / 2 - 3, -D / 2 - 7],
+      [W / 2 + 6, -D / 2 - 9],
+    ])
+      out.push({ kind: "round", x: fx, z: fz, s: 0.75 });
+  }
+  if (p.extras.includes("flowers") && !p.garden) {
+    for (let x = -W / 2 + 0.5; x < W / 2 - 0.3; x += 0.75) {
+      if (Math.abs(x - doorT) < 1.3) continue;
+      out.push({ kind: "flowers", x, z: D / 2 + 1.0 + frontOffset, s: 0.9, y: 0.05 });
     }
   }
   if (p.era === "historic") {
@@ -553,7 +665,8 @@ function plantsFor(p: HouseParams, doorT: number, frontOffset: number): PlantSpe
 }
 
 function frontDepth(p: HouseParams) {
-  if (isEastAsian(p.style)) return platformMargin(p);
+  if (isStilted(p.style)) return stiltFrontDepth(p);
+  if (platformMargin(p) > 0) return platformMargin(p);
   if (p.style === "mediterranean" || p.style === "victorian") return 2.6;
   return p.balcony && p.floors === 1 ? 2.2 : 0;
 }
@@ -569,13 +682,16 @@ export function House({ p }: { p: HouseParams }) {
   const plants = useMemo(() => plantsFor(p, doorT, frontOffset), [p, doorT, frontOffset]);
   const asian = isEastAsian(p.style);
   const classicTrim = p.style === "colonial" || p.style === "cabin" || p.style === "victorian";
-  const ownPorch = asian || p.style === "victorian" || p.style === "mediterranean";
-  const showBalcony = p.balcony && !(ownPorch && p.floors === 1) && p.style !== "mediterranean";
+  const sea = isSoutheastAsian(p.style);
+  const ownPorch = asian || sea || p.style === "victorian" || p.style === "mediterranean";
+  const showBalcony = p.balcony && !(ownPorch && p.floors === 1) && p.style !== "mediterranean" && p.style !== "indian";
+  const entryEdge = isStilted(p.style) ? stiltFront(p) : platformMargin(p);
   const chimneyMat: MaterialName = p.style === "cabin" ? "stone" : "brick";
 
   return (
     <group>
       <Platform p={p} doorT={doorT} />
+      <StiltBase p={p} doorT={doorT} />
       <group position={[0, p.base, 0]}>
         <TBox size={[p.width, H, p.depth]} mat={wallMat} position={[0, H / 2, 0]} />
         {classicTrim && (
@@ -600,6 +716,11 @@ export function House({ p }: { p: HouseParams }) {
           ))}
 
         {asian && <AsianShell p={p} openings={openings} />}
+        {p.style === "thai" && <ThaiShell p={p} doorT={doorT} />}
+        {p.style === "vietnamese" && <VietnameseShell p={p} />}
+        {p.style === "filipino" && <FilipinoShell p={p} doorT={doorT} />}
+        {p.style === "balinese" && <BalineseShell p={p} />}
+        {p.style === "indian" && <IndianShell p={p} openings={openings} />}
         {p.style === "tudor" && <TudorShell p={p} />}
         <Openings p={p} openings={openings} />
 
@@ -612,7 +733,7 @@ export function House({ p }: { p: HouseParams }) {
           </group>
         )}
         {asian && Array.from({ length: p.floors - 1 }).map((_, i) => <SkirtRoof key={i} p={p} y={(i + 1) * p.floorHeight} />)}
-        {p.roof === "flat" && p.style !== "modern" && <TBox size={[p.width + 2, 0.4, p.depth + 2]} mat="slab" position={[0, H + 0.2, 0]} />}
+        {p.roof === "flat" && p.style !== "modern" && p.style !== "indian" && <TBox size={[p.width + 2, 0.4, p.depth + 2]} mat="slab" position={[0, H + 0.2, 0]} />}
 
         {p.chimney && (
           <group position={[p.width / 2 - 1.4, 0, -p.depth / 4]}>
@@ -658,9 +779,16 @@ export function House({ p }: { p: HouseParams }) {
       {p.office && <Office p={p} />}
       {p.patio && <Patio p={p} />}
       {p.firepit && <FirePit p={p} />}
-      {p.garden && !asian && (
+      {p.garden && !asian && !p.lowMaintenance && (
         <TBox size={[p.width - 0.4, 0.12, 0.9]} mat="soil" position={[0, 0.06, p.depth / 2 + 1 + frontOffset]} cast={false} />
       )}
+      {p.garden && !asian && p.lowMaintenance && (
+        <GravelGarden position={[p.width / 2 - 2.4, 0, p.depth / 2 + frontOffset + 3.2]} w={4.2} d={3} />
+      )}
+      {(sea || p.style === "indian") &&
+        [-1, 1].map((s) => <Pot key={`pot${s}`} position={[doorT + s * 1.3, 0, p.depth / 2 + frontOffset + 0.6]} />)}
+      {p.style === "balinese" && <SplitGate x={doorT} z={p.depth / 2 + frontOffset + 7.4} />}
+      <Extras p={p} doorT={doorT} frontOffset={frontOffset} entryEdge={entryEdge} />
       {p.garden && asian && (
         <group>
           <GravelGarden position={[p.width / 2 - 2.4, 0, p.depth / 2 + frontOffset + 3.2]} w={4.2} d={3} />

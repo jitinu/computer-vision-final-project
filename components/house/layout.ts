@@ -8,6 +8,9 @@ export interface Opening {
   floor: number;
   t: number;
   kind: "window" | "door" | "balcony-door";
+  /** Window size in meters when it differs from the style default (drawn or enlarged windows). */
+  w?: number;
+  h?: number;
 }
 
 export const WINDOW_SIZE = Object.fromEntries(
@@ -23,6 +26,81 @@ export function faceLength(p: HouseParams, face: Face) {
  * Front gets the most windows, then back, then the sides. Doors take reserved slots.
  */
 export function layoutOpenings(p: HouseParams): { openings: Opening[]; placedWindows: number; placedDoors: number } {
+  return p.drawn ? layoutFromDrawing(p, p.drawn) : layoutSpread(p);
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * Front facade copies the drawing: each drawn window and door keeps its horizontal spot, its size
+ * and its row (floor). The sides and back, which the drawing does not show, get evenly spaced windows.
+ */
+function layoutFromDrawing(p: HouseParams, d: NonNullable<HouseParams["drawn"]>) {
+  const [sw, sh] = WINDOW_SIZE[p.style];
+  const fh = p.floorHeight;
+  const half = p.width / 2 - 0.5;
+  const openings: Opening[] = [];
+
+  const doors = d.doors.length ? d.doors.slice(0, 3) : [{ x: 0.5, y: 0, w: 0.15, h: 0.4, row: 0 }];
+  const doorTs: number[] = [];
+  for (const dr of doors) {
+    let t = clamp((dr.x - 0.5) * p.width, -half + 0.6, half - 0.6);
+    if (doorTs.some((o) => Math.abs(o - t) < 2)) t = doorTs[0] + (t >= doorTs[0] ? 2 : -2);
+    doorTs.push(clamp(t, -half + 0.6, half - 0.6));
+    openings.push({ face: "front", floor: 0, t: doorTs[doorTs.length - 1], kind: "door" });
+  }
+
+  const rowsUsed = Math.max(1, d.rows);
+  const front: Opening[] = [];
+  for (const dw of d.windows) {
+    const floor = Math.min(p.floors - 1, dw.row);
+    // Sizes are relative to the drawn wall; scaled to the real wall, kept within sensible limits.
+    const w = clamp(dw.w * p.width, 0.6, 2.6);
+    const h = clamp(dw.h * rowsUsed * fh, 0.6, fh * 0.62);
+    let t = clamp((dw.x - 0.5) * p.width, -half + w / 2, half - w / 2);
+    if (floor === 0) {
+      for (const dt of doorTs) {
+        const gap = w / 2 + 1.0;
+        if (Math.abs(t - dt) < gap) t = dt + (t >= dt ? gap : -gap);
+      }
+      t = clamp(t, -half + w / 2, half - w / 2);
+    }
+    front.push({ face: "front", floor, t, kind: "window", w, h });
+  }
+  // Extra floors chosen in the questions repeat the top drawn row of windows.
+  const topRow = Math.min(p.floors, rowsUsed) - 1;
+  const top = front.filter((o) => o.floor === topRow);
+  for (let f = topRow + 1; f < p.floors; f++) {
+    const src = top.length ? top : [{ face: "front" as Face, floor: f, t: 0, kind: "window" as const, w: sw, h: sh }];
+    src.forEach((o) => front.push({ ...o, floor: f }));
+  }
+  if (p.balcony && p.floors > 1) {
+    const upper = front.filter((o) => o.floor === 1).sort((a, b) => Math.abs(a.t - doorTs[0]) - Math.abs(b.t - doorTs[0]))[0];
+    if (upper) {
+      upper.kind = "balcony-door";
+      delete upper.w;
+      delete upper.h;
+    } else front.push({ face: "front", floor: 1, t: doorTs[0], kind: "balcony-door" });
+  }
+  openings.push(...front);
+
+  const scale = p.bigSideWindows ? 1.35 : 1;
+  const w = Math.min(sw * scale, 2.6);
+  const h = Math.min(sh * scale, fh * 0.65);
+  for (const face of ["back", "right", "left"] as Face[]) {
+    const L = faceLength(p, face);
+    const fit = Math.max(0, Math.floor((L - 1.2) / (w + 0.8)));
+    const n = Math.min(fit, face === "back" ? p.sideWindows : Math.max(1, p.sideWindows - 1));
+    for (let floor = 0; floor < p.floors; floor++) {
+      if (p.garage && face === "left" && floor === 0) continue;
+      const usable = L - 1.2;
+      for (let i = 0; i < n; i++) openings.push({ face, floor, t: -usable / 2 + (usable * (i + 0.5)) / n, kind: "window", w, h });
+    }
+  }
+  return { openings, placedWindows: front.filter((o) => o.kind === "window").length, placedDoors: doors.length };
+}
+
+function layoutSpread(p: HouseParams): { openings: Opening[]; placedWindows: number; placedDoors: number } {
   const [ww] = WINDOW_SIZE[p.style];
   const doorFaces: Face[] = (["front", "back", "right", "left"] as Face[]).filter((f) => !(p.garage && f === "left"));
   const doorCount = Math.min(p.doors, doorFaces.length);

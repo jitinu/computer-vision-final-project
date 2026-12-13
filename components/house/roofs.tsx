@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { HouseParams } from "@/lib/house-params";
-import { isEastAsian } from "@/lib/styles";
+import { isEastAsian, isThatched, isTimberFramed } from "@/lib/styles";
 import { TBox, useMats, type MaterialName } from "./materials";
 
 /** Height of a hip roof surface: concave sag toward the eaves plus East Asian corner lift. */
@@ -102,7 +102,7 @@ function Rafters({ W, D, h, curve, up, th, mat }: { W: number; D: number; h: num
   return <instancedMesh ref={ref} args={[geo, mat, mats.length]} castShadow />;
 }
 
-function Tube({ points, radius, mat }: { points: THREE.Vector3[]; radius: number; mat: MaterialName }) {
+export function Tube({ points, radius, mat }: { points: THREE.Vector3[]; radius: number; mat: MaterialName }) {
   const { m } = useMats();
   const geo = useMemo(() => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 24, radius, 8), [points, radius]);
   useEffect(() => () => geo.dispose(), [geo]);
@@ -112,7 +112,9 @@ function Tube({ points, radius, mat }: { points: THREE.Vector3[]; radius: number
 /** Hip roof with optional curve and lifted corners. Sits on the wall top at y = 0 of its parent. */
 export function HipRoof({ p }: { p: HouseParams }) {
   const { m, tile } = useMats();
-  const asian = isEastAsian(p.style);
+  const asian = isTimberFramed(p.style);
+  const tiled = isEastAsian(p.style) || p.style === "vietnamese";
+  const thatch = isThatched(p.style);
   const oh = p.roofOverhang;
   const W = p.width + 2 * oh;
   const D = p.depth + 2 * oh;
@@ -120,7 +122,7 @@ export function HipRoof({ p }: { p: HouseParams }) {
   const half = Math.min(W, D) / 2;
   const curve = p.roofCurve;
   const up = p.roofUpturn;
-  const th = asian ? 0.26 : 0.18;
+  const th = thatch ? 0.42 : asian ? 0.26 : 0.18;
   const top = useMemo(() => hipSurface(W, D, h, curve, up, tile.roof), [W, D, h, curve, up, tile.roof]);
   const under = useMemo(() => hipSurface(W, D, h, curve, up, tile.timber, -th), [W, D, h, curve, up, th, tile.timber]);
   const fascia = useMemo(() => fasciaRibbon(W, D, h, curve, up, th), [W, D, h, curve, up, th]);
@@ -160,7 +162,7 @@ export function HipRoof({ p }: { p: HouseParams }) {
   );
   // Height under the roof at the wall line, filled with a frieze so the roof meets the walls.
   const wallY = hipY(0, p.depth / 2, W, D, h, curve, up) - th;
-  const ridgeMat: MaterialName = asian ? "ridge" : "roof";
+  const ridgeMat: MaterialName = p.style === "vietnamese" ? "terracotta" : tiled ? "ridge" : "roof";
 
   return (
     <group>
@@ -168,9 +170,9 @@ export function HipRoof({ p }: { p: HouseParams }) {
       <mesh geometry={top} material={m.roof} castShadow receiveShadow />
       <mesh geometry={under} material={underMat} receiveShadow />
       <mesh geometry={fascia} material={fasciaMat} castShadow />
-      {asian && <Rafters W={W} D={D} h={h} curve={curve} up={up} th={th} mat={m.timber} />}
+      {tiled && <Rafters W={W} D={D} h={h} curve={curve} up={up} th={th} mat={m.timber} />}
       {hips.map((pts, i) => (
-        <Tube key={i} points={pts} radius={asian ? 0.11 : 0.09} mat={ridgeMat} />
+        <Tube key={i} points={pts} radius={thatch ? 0.16 : asian ? 0.11 : 0.09} mat={ridgeMat} />
       ))}
       {ridgeHalf > 0 && (
         <group position={[0, h, 0]}>
@@ -190,6 +192,22 @@ export function HipRoof({ p }: { p: HouseParams }) {
                 mat="ridge"
               />
             ))}
+          {p.style === "vietnamese" &&
+            [-1, 1].map((s) => (
+              <Tube
+                key={s}
+                points={[
+                  new THREE.Vector3(s * ridgeHalf, 0.12, 0),
+                  new THREE.Vector3(s * (ridgeHalf + 0.3), 0.2, 0),
+                  new THREE.Vector3(s * (ridgeHalf + 0.45), 0.55, 0),
+                  new THREE.Vector3(s * (ridgeHalf + 0.25), 0.75, 0),
+                ]}
+                radius={0.11}
+                mat="terracotta"
+              />
+            ))}
+          {p.style === "balinese" &&
+            [0, 1, 2].map((i) => <TBox key={i} size={[0.42 - i * 0.12, 0.2, 0.42 - i * 0.12]} mat="gold" position={[0, 0.22 + i * 0.2, 0]} />)}
           {p.style === "japanese" &&
             [-1, 1].map((s) => <TBox key={s} size={[0.3, 0.55, 0.5]} mat="ridge" position={[s * (ridgeHalf + 0.1), 0.25, 0]} />)}
         </group>

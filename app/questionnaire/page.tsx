@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { suggestStyle } from "@/lib/house-params";
 import { STYLE_INFO, stylesFor } from "@/lib/styles";
+import { matchCulture } from "@/lib/cultures";
+import { readDrawing } from "@/lib/drawing";
+import { DREAM_LABEL, parseDream } from "@/lib/dream";
 import {
   AGE_RANGES,
   ERAS,
@@ -15,7 +18,9 @@ import {
   LIFESTYLES,
   LIGHTS,
   MATERIALS,
+  OCCUPANTS,
   PALETTES,
+  PRIORITIES,
   SETTINGS,
   STYLES,
   TRADITIONS,
@@ -23,7 +28,7 @@ import {
   type Option,
 } from "@/lib/options";
 import { useHouse } from "@/lib/store";
-import type { Answers, Feature } from "@/lib/types";
+import type { Answers, Feature, Occupant, Priority } from "@/lib/types";
 
 type SingleKey = "setting" | "household" | "lifestyle" | "tradition" | "style" | "era" | "palette" | "material" | "light";
 
@@ -31,27 +36,55 @@ type Step =
   | { kind: "single"; key: SingleKey; title: string; subtitle: string; options: Option<string>[] }
   | { kind: "floors"; title: string; subtitle: string }
   | { kind: "features"; title: string; subtitle: string }
+  | { kind: "multi"; key: "livesWith" | "priorities"; title: string; subtitle: string; options: Option<string>[]; max?: number }
+  | { kind: "dream"; title: string; subtitle: string }
   | { kind: "demographics"; title: string; subtitle: string }
   | { kind: "review"; title: string; subtitle: string };
 
 const STEPS: Step[] = [
   { kind: "single", key: "setting", title: "Where would your house be?", subtitle: "Sets the landscape around your 3D house.", options: SETTINGS },
   { kind: "single", key: "household", title: "How many people will live there?", subtitle: "Determines the size of the footprint.", options: HOUSEHOLDS },
+  {
+    kind: "multi",
+    key: "livesWith",
+    title: "Who will share the home with you?",
+    subtitle: "Pick any that apply, or none. Each one adds something to the house or yard.",
+    options: OCCUPANTS,
+  },
   { kind: "single", key: "lifestyle", title: "Which lifestyle fits you best?", subtitle: "Adds outdoor details that match how you live.", options: LIFESTYLES },
+  {
+    kind: "multi",
+    key: "priorities",
+    title: "What matters most to you in a home?",
+    subtitle: "Pick up to 3.",
+    options: PRIORITIES,
+    max: 3,
+  },
   {
     kind: "single",
     key: "tradition",
-    title: "Which architecture do you love?",
-    subtitle: "Pick the building tradition your house should come from.",
+    title: "Which culture's architecture do you love?",
+    subtitle: "Type any culture or country, or pick a group below. It doesn't have to be your own.",
     options: TRADITIONS,
   },
   { kind: "single", key: "style", title: "Pick a house style", subtitle: "Sets the roof, walls, windows, doors and garden details.", options: STYLES },
   { kind: "single", key: "era", title: "How old should it feel?", subtitle: "A brand new build or a house with a long history.", options: ERAS },
   { kind: "single", key: "palette", title: "Choose the colors", subtitle: "Traditional uses the real colors of your style.", options: PALETTES },
   { kind: "single", key: "material", title: "Preferred wall material", subtitle: "Overrides the style default if you pick one.", options: MATERIALS },
-  { kind: "floors", title: "How many floors?", subtitle: "Taller houses spread windows over more levels." },
-  { kind: "single", key: "light", title: "How much natural light?", subtitle: "Used for the window count if no image is analyzed.", options: LIGHTS },
+  { kind: "floors", title: "How many floors?", subtitle: "Each row of windows in your drawing counts as a floor." },
+  {
+    kind: "single",
+    key: "light",
+    title: "How much natural light?",
+    subtitle: "The front keeps the windows you drew. This sets the windows on the sides and back.",
+    options: LIGHTS,
+  },
   { kind: "features", title: "Must-have features", subtitle: "Select all that apply, or none." },
+  {
+    kind: "dream",
+    title: "Anything else about your dream home?",
+    subtitle: "Optional. Describe it in your own words, for example \"a koi pond and a hammock\".",
+  },
   { kind: "demographics", title: "About you (optional)", subtitle: "Entirely optional. You can skip this step." },
   { kind: "review", title: "Review your answers", subtitle: "Everything look right?" },
 ];
@@ -86,7 +119,18 @@ export default function QuestionnairePage() {
   const step = STEPS[i];
   const isLast = i === STEPS.length - 1;
   const canNext = isAnswered(step, answers);
-  const suggested = suggestStyle(answers);
+  const drawing = readDrawing(detection);
+  const culture = answers.culture?.trim() ?? "";
+  const cultureMatch = culture ? matchCulture(culture) : null;
+  const cultureSuggests = !!cultureMatch && (!answers.tradition || STYLE_INFO[cultureMatch.style].tradition === answers.tradition);
+  const suggested = cultureSuggests ? cultureMatch!.style : suggestStyle(answers);
+  const dreamExtras = parseDream(answers.dream);
+
+  const toggleMulti = (key: "livesWith" | "priorities", v: string, max?: number) => {
+    const cur = (answers[key] ?? []) as string[];
+    const next = cur.includes(v) ? cur.filter((x) => x !== v) : max && cur.length >= max ? cur : [...cur, v];
+    updateAnswers({ [key]: next } as Partial<Answers>);
+  };
 
   const toggleFeature = (f: Feature) =>
     updateAnswers({ features: answers.features.includes(f) ? answers.features.filter((x) => x !== f) : [...answers.features, f] });
@@ -121,6 +165,54 @@ export default function QuestionnairePage() {
       <p className="mt-2 text-neutral-600">{step.subtitle}</p>
 
       <div className="mt-8">
+        {step.kind === "single" && step.key === "tradition" && (
+          <div className="mb-6 rounded-xl border border-neutral-200 bg-white p-5">
+            <label htmlFor="culture" className="block text-sm font-medium">
+              Type a culture or country <span className="font-normal text-neutral-500">(optional)</span>
+            </label>
+            <input
+              id="culture"
+              type="text"
+              placeholder="e.g. Korea, Vietnamese, Filipino, India, Laos, Mexico"
+              value={answers.culture ?? ""}
+              onChange={(e) => updateAnswers({ culture: e.target.value })}
+              className="mt-2 w-full rounded-lg border border-neutral-300 px-3 py-2.5"
+            />
+            {culture && cultureMatch && (
+              <div className={`mt-3 rounded-lg px-4 py-3 text-sm ${cultureMatch.exact ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"}`}>
+                {cultureMatch.exact ? (
+                  <p>
+                    We have a <span className="font-medium">{STYLE_INFO[cultureMatch.style].label}</span> for this.
+                  </p>
+                ) : (
+                  <p>
+                    We don&apos;t have a {culture} house built yet. The closest one is the{" "}
+                    <span className="font-medium">{STYLE_INFO[cultureMatch.style].label}</span>
+                    {cultureMatch.note ? `, which ${cultureMatch.note}` : ""}.
+                  </p>
+                )}
+                {answers.style !== cultureMatch.style ? (
+                  <button
+                    type="button"
+                    onClick={() => updateAnswers({ tradition: STYLE_INFO[cultureMatch.style].tradition, style: cultureMatch.style })}
+                    className="mt-2 rounded-full bg-neutral-900 px-4 py-1.5 text-xs font-medium text-white hover:bg-neutral-700"
+                  >
+                    Use the {STYLE_INFO[cultureMatch.style].label}
+                  </button>
+                ) : (
+                  <p className="mt-1 text-xs">Selected. You can still change it on the next step.</p>
+                )}
+              </div>
+            )}
+            {culture && !cultureMatch && (
+              <p className="mt-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                We don&apos;t have a house for &quot;{culture}&quot; yet. We&apos;ll save it with your answers. Pick the group below that feels
+                closest and choose a style on the next step.
+              </p>
+            )}
+          </div>
+        )}
+
         {step.kind === "single" && (
           <div className="grid gap-3 sm:grid-cols-2">
             {(step.key === "style" ? step.options.filter((o) => stylesFor(answers.tradition).includes(o.value as never)) : step.options).map((o) => {
@@ -164,7 +256,9 @@ export default function QuestionnairePage() {
 
         {step.kind === "single" && step.key === "style" && suggested && (
           <p className="mt-4 text-sm text-neutral-500">
-            Suggestion based on your setting. Pick whatever you like best.
+            {cultureSuggests
+              ? `Suggested because you typed "${culture}". Pick whatever you like best.`
+              : "Suggestion based on your setting. Pick whatever you like best."}
           </p>
         )}
 
@@ -177,8 +271,57 @@ export default function QuestionnairePage() {
                 onClick={() => updateAnswers({ floors: Number(o.value) as 1 | 2 | 3 })}
                 title={o.label}
                 description={o.description}
-              />
+              >
+                {drawing?.rows === Number(o.value) && (
+                  <span className="absolute right-3 top-3 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">From your drawing</span>
+                )}
+              </Card>
             ))}
+          </div>
+        )}
+
+        {step.kind === "multi" && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {step.options.map((o) => {
+              const cur = (answers[step.key] ?? []) as string[];
+              const on = cur.includes(o.value);
+              const full = !!step.max && cur.length >= step.max && !on;
+              return (
+                <Card key={o.value} selected={on} onClick={() => toggleMulti(step.key, o.value, step.max)} title={o.label} description={o.description}>
+                  <span
+                    className={`absolute right-3 top-3 grid h-5 w-5 place-items-center rounded border text-xs ${
+                      on ? "border-white bg-white text-neutral-900" : full ? "border-neutral-200" : "border-neutral-300"
+                    }`}
+                  >
+                    {on ? "✓" : ""}
+                  </span>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+
+        {step.kind === "dream" && (
+          <div>
+            <textarea
+              rows={4}
+              value={answers.dream ?? ""}
+              onChange={(e) => updateAnswers({ dream: e.target.value })}
+              placeholder="A big vegetable garden, a hammock, space for my dog, a fountain by the door..."
+              className="w-full rounded-xl border border-neutral-300 bg-white px-4 py-3"
+            />
+            {answers.dream?.trim() && (
+              <p className="mt-3 text-sm text-neutral-600">
+                {dreamExtras.length ? (
+                  <>
+                    We&apos;ll add: <span className="font-medium text-neutral-900">{dreamExtras.map((x) => DREAM_LABEL[x]).join(", ")}</span>. The rest is saved
+                    with your answers.
+                  </>
+                ) : (
+                  "Saved with your answers. Nothing in it matches something we can build in 3D yet."
+                )}
+              </p>
+            )}
           </div>
         )}
 
@@ -257,7 +400,18 @@ export default function QuestionnairePage() {
               [
                 ["Setting", labelOf(SETTINGS, answers.setting), "setting"],
                 ["Household", labelOf(HOUSEHOLDS, answers.household), "household"],
+                [
+                  "Lives with you",
+                  answers.livesWith?.length ? answers.livesWith.map((o: Occupant) => labelOf(OCCUPANTS, o)).join(", ") : "Just the household",
+                  "livesWith",
+                ],
                 ["Lifestyle", labelOf(LIFESTYLES, answers.lifestyle), "lifestyle"],
+                [
+                  "Matters most",
+                  answers.priorities?.length ? answers.priorities.map((o: Priority) => labelOf(PRIORITIES, o)).join(", ") : "None picked",
+                  "priorities",
+                ],
+                ["Culture you typed", culture || "None", "tradition"],
                 ["Architecture", labelOf(TRADITIONS, answers.tradition), "tradition"],
                 ["Style", labelOf(STYLES, answers.style), "style"],
                 ["Age", labelOf(ERAS, answers.era), "era"],
@@ -266,13 +420,14 @@ export default function QuestionnairePage() {
                 ["Floors", answers.floors ? String(answers.floors) : undefined, "floors"],
                 ["Natural light", labelOf(LIGHTS, answers.light), "light"],
                 ["Features", answers.features.length ? answers.features.map((f) => labelOf(FEATURES, f)).join(", ") : "None", "features"],
+                ["Dream home notes", answers.dream?.trim() ? (answers.dream.trim().length > 40 ? `${answers.dream.trim().slice(0, 40)}...` : answers.dream.trim()) : "None", "dream"],
                 [
                   "Demographics",
                   answers.demographics.ethnicity || answers.demographics.ageRange ? "Provided (not used for design)" : "Skipped",
                   "demographics",
                 ],
               ] as [string, string | undefined, string][]
-            ).map(([k, v, key]) => [k, v, STEPS.findIndex((st) => (st.kind === "single" ? st.key : st.kind) === key)] as const).map(([k, v, idx]) => (
+            ).map(([k, v, key]) => [k, v, STEPS.findIndex((st) => (st.kind === "single" || st.kind === "multi" ? st.key : st.kind) === key)] as const).map(([k, v, idx]) => (
               <div key={k as string} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
                 <dt className="text-neutral-500">{k}</dt>
                 <dd className="flex items-center gap-3 text-right font-medium">
@@ -297,7 +452,7 @@ export default function QuestionnairePage() {
           Back
         </button>
         <div className="flex items-center gap-3">
-          {step.kind === "demographics" && (
+          {(step.kind === "demographics" || step.kind === "dream" || step.kind === "multi") && (
             <button type="button" onClick={() => setI(i + 1)} className="text-sm text-neutral-500 underline">
               Skip this step
             </button>

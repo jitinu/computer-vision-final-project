@@ -4,7 +4,7 @@ import { useTexture } from "@react-three/drei";
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import * as THREE from "three";
 import type { HouseParams } from "@/lib/house-params";
-import { isEastAsian } from "@/lib/styles";
+import { isEastAsian, isThatched, isTimberFramed } from "@/lib/styles";
 import { seeded } from "@/lib/textures";
 
 /** Paper lattice (hanji / shoji) panel texture. One repeat covers 0.9 m. */
@@ -89,6 +89,10 @@ export const TEXTURE_SETS = {
   dark_wood: { tile: 2.2, rotate: true },
   charred: { tile: 2 },
   cut_stone: { tile: 1.8 },
+  thatch: { tile: 2.2 },
+  bamboo: { tile: 1.6, rotate: true },
+  teak: { tile: 2.2, rotate: true },
+  sandstone: { tile: 2.4 },
 } as const;
 
 export type TextureKey = keyof typeof TEXTURE_SETS;
@@ -130,7 +134,12 @@ type MaterialName =
   | "gold"
   | "iron"
   | "ridge"
-  | "lantern";
+  | "lantern"
+  | "thatch"
+  | "bamboo"
+  | "teak"
+  | "sandstone"
+  | "terracotta";
 
 export interface Mats {
   m: Record<MaterialName, THREE.Material>;
@@ -194,12 +203,14 @@ export function MaterialsProvider({ p, children }: { p: HouseParams; children: R
     const wallKey: TextureKey =
       p.wallTexture === "stucco" ? "plaster" : p.wallTexture === "siding" ? "siding" : p.wallTexture === "logs" ? "logs" : p.wallTexture;
     const tintWall = wallKey === "plaster" || wallKey === "siding";
-    const asian = isEastAsian(p.style);
-    const roofKey: TextureKey = asian
+    const asian = isTimberFramed(p.style);
+    const roofKey: TextureKey = isEastAsian(p.style)
       ? "asian_tiles"
-      : p.style === "mediterranean"
+      : isThatched(p.style)
+        ? "thatch"
+        : p.style === "mediterranean" || p.style === "vietnamese"
         ? "barrel_tiles"
-        : p.style === "tudor" || (p.roof === "gable" && p.colors.roof === "#7a3b2e")
+        : p.style === "tudor" || p.style === "thai" || p.style === "indian" || (p.roof === "gable" && p.colors.roof === "#7a3b2e")
           ? "roof_tiles"
           : "slate";
     const age = p.era === "historic" ? 1 : p.era === "classic" ? 0.45 : 0;
@@ -210,7 +221,11 @@ export function MaterialsProvider({ p, children }: { p: HouseParams; children: R
         ? new THREE.Color("#b5b2ad").lerp(new THREE.Color(p.colors.roof), 0.3)
         : roofKey === "asian_tiles"
           ? new THREE.Color("#d4d8dc").lerp(new THREE.Color(p.colors.roof), 0.35)
-          : new THREE.Color("#ffffff");
+          : roofKey === "thatch"
+            ? new THREE.Color(1.75, 1.5, 1.05)
+            : p.style === "thai"
+              ? new THREE.Color("#ffffff").lerp(new THREE.Color(p.colors.roof), 0.35)
+              : new THREE.Color("#ffffff");
     roofTint.lerp(new THREE.Color("#7c8457"), 0.25 * age).multiplyScalar(1 - 0.18 * age);
     const timberColor = asian ? aged(p.colors.trim, "#3a3128", 0.25) : aged("#5a4130", "#2f2720", 0.3);
     const paperTex = paperTexture(p.style, p.style === "chinese" ? "#7d1a14" : "#5b3f27");
@@ -222,7 +237,7 @@ export function MaterialsProvider({ p, children }: { p: HouseParams; children: R
       wall:
         wallKey === "plaster"
           ? render(wallColor)
-          : pbr(wallKey, { color: tintWall ? wallColor : aged("#ffffff", "#9b9282", 0.3), roughness: 1 }),
+          : pbr(wallKey, { color: tintWall ? wallColor : photoTint(wallKey, p.style).lerp(new THREE.Color("#9b9282"), 0.3 * age), roughness: 1 }),
       stone: pbr("stone", { color: "#a69c90", roughness: 1, normalScale: new THREE.Vector2(1.4, 1.4) }),
       brick: pbr("brick", { roughness: 1 }),
       plaster: render(wallColor),
@@ -287,6 +302,11 @@ export function MaterialsProvider({ p, children }: { p: HouseParams; children: R
       iron: new THREE.MeshStandardMaterial({ color: "#1f1f1f", metalness: 0.6, roughness: 0.5 }),
       ridge: pbr("asian_tiles", { color: roofTint.clone().multiplyScalar(0.7), roughness: 1 }),
       lantern: new THREE.MeshStandardMaterial({ color: "#c0261d", emissive: "#ff4a1c", emissiveIntensity: 0.8, roughness: 0.6 }),
+      thatch: pbr("thatch", { color: new THREE.Color(1.75, 1.5, 1.05).lerp(new THREE.Color("#8a8a6a"), 0.4 * age), roughness: 1 }),
+      bamboo: pbr("bamboo", { color: aged("#ffffff", "#9b9282", 0.3), roughness: 0.8 }),
+      teak: pbr("teak", { color: aged("#c89a6a", "#6d5f50", 0.4), roughness: 0.7 }),
+      sandstone: pbr("sandstone", { color: photoTint("sandstone", p.style), roughness: 1 }),
+      terracotta: pbr("barrel_tiles", { color: "#ffffff", roughness: 1 }),
     };
 
     const tileOf: Partial<Record<MaterialName, TextureKey>> = {
@@ -310,6 +330,11 @@ export function MaterialsProvider({ p, children }: { p: HouseParams; children: R
       charred: "charred",
       cutStone: "cut_stone",
       ridge: "asian_tiles",
+      thatch: "thatch",
+      bamboo: "bamboo",
+      teak: "teak",
+      sandstone: "sandstone",
+      terracotta: "barrel_tiles",
       ...(asian ? { trim: "dark_wood" as TextureKey } : {}),
     };
     for (const name of Object.keys(m) as MaterialName[]) {
@@ -367,6 +392,13 @@ export function scaleUv<T extends THREE.BufferGeometry>(g: T, tile: number): T {
 type Vec3 = [number, number, number];
 
 /** A box with a shared material and real-world texture scale. */
+/** The photo textures are neutral; this warms the ones that need a regional color (values above 1 brighten). */
+function photoTint(key: TextureKey, style: HouseParams["style"]) {
+  if (key === "sandstone") return new THREE.Color(1.65, 1.25, 0.88);
+  if (key === "brick" && style === "balinese") return new THREE.Color(1.25, 0.7, 0.52);
+  return new THREE.Color("#ffffff");
+}
+
 export function TBox({
   size,
   mat,

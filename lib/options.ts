@@ -4,6 +4,8 @@ import type {
   Light,
   Lifestyle,
   MaterialChoice,
+  Occupant,
+  Priority,
   PaletteId,
   Setting,
   Era,
@@ -91,6 +93,23 @@ export const FEATURES: Option<Feature>[] = [
   { value: "pool", label: "Pool", description: "Backyard swimming pool" },
   { value: "office", label: "Home office", description: "Separate studio in the yard" },
   { value: "balcony", label: "Balcony", description: "Upper floor outdoor space" },
+];
+
+export const OCCUPANTS: Option<Occupant>[] = [
+  { value: "kids", label: "Kids", description: "Adds a swing set and play lawn" },
+  { value: "pets", label: "Pets", description: "Adds a fenced back yard and dog house" },
+  { value: "elders", label: "Older family members", description: "Adds a gentle ramp and handrails at the entrance" },
+  { value: "accessible", label: "Wheelchair user", description: "Step-free ramp to the front door" },
+  { value: "guests", label: "Frequent guests", description: "Adds outdoor seating and a bigger patio" },
+];
+
+export const PRIORITIES: Option<Priority>[] = [
+  { value: "privacy", label: "Privacy", description: "Hedges and a fence around the yard" },
+  { value: "views", label: "Views", description: "More and bigger windows on the sides and back" },
+  { value: "gatherings", label: "Gathering together", description: "Outdoor dining table under string lights" },
+  { value: "sustainability", label: "Sustainability", description: "Solar panels and a rain barrel" },
+  { value: "low-maintenance", label: "Low maintenance", description: "Gravel and hardy plants instead of lawn beds" },
+  { value: "quiet-retreat", label: "A quiet retreat", description: "A garden bench and a hammock to relax" },
 ];
 
 export const ETHNICITIES = [

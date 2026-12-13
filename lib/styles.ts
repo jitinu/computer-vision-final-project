@@ -84,6 +84,71 @@ export const STYLE_INFO: Record<Style, StyleInfo> = {
     chimney: false,
     shutters: false,
   },
+  thai: {
+    label: "Thai house",
+    description: "Steep gabled roof on stilts, teak walls, curved gable finials",
+    tradition: "southeast-asian",
+    roof: "gable",
+    wall: "teak",
+    floors: 1,
+    window: [1.0, 1.3],
+    colors: { wall: "#8a5a36", roof: "#8c3b25", trim: "#5a3a22", door: "#6b4226", accent: "#c9a14a" },
+    effect: "very steep gabled roof with kalae finials, teak panel walls, raised floor on stilts and an open terrace",
+    chimney: false,
+    shutters: true,
+  },
+  vietnamese: {
+    label: "Vietnamese house",
+    description: "Low tiled roof with curled ridge ends, ochre walls, wooden veranda",
+    tradition: "southeast-asian",
+    roof: "curved-hip",
+    wall: "stucco",
+    floors: 1,
+    window: [1.0, 1.3],
+    colors: { wall: "#e2b552", roof: "#9b4a2c", trim: "#5c3b22", door: "#6e4a2a", accent: "#b23a2a" },
+    effect: "low terracotta tile roof with curled ridge ends, ochre walls, wooden columns and a deep veranda",
+    chimney: false,
+    shutters: true,
+  },
+  filipino: {
+    label: "Filipino bahay kubo",
+    description: "Thatched nipa roof, bamboo walls, raised on stilts",
+    tradition: "southeast-asian",
+    roof: "hip",
+    wall: "bamboo",
+    floors: 1,
+    window: [1.1, 1.0],
+    colors: { wall: "#c9a96b", roof: "#8a7a52", trim: "#6b5434", door: "#8a6a3e", accent: "#4f7a3a" },
+    effect: "tall thatched nipa roof, woven bamboo walls, stilts with a ladder stair and propped window awnings",
+    chimney: false,
+    shutters: false,
+  },
+  balinese: {
+    label: "Balinese / Indonesian",
+    description: "Tall thatched roof, red brick and carved stone, split temple gate",
+    tradition: "southeast-asian",
+    roof: "hip",
+    wall: "brick",
+    floors: 1,
+    window: [1.0, 1.4],
+    colors: { wall: "#b5583a", roof: "#6f6146", trim: "#4a3626", door: "#7a2e1f", accent: "#c9a14a" },
+    effect: "tall alang-alang thatch roof, red brick walls with carved stone, raised stone base and a candi bentar split gate",
+    chimney: false,
+    shutters: false,
+  },
+  indian: {
+    label: "Indian haveli",
+    description: "Sandstone walls, carved jharokha balconies, domed chhatris",
+    tradition: "south-asian",
+    roof: "flat",
+    wall: "sandstone",
+    floors: 2,
+    window: [0.9, 1.4],
+    colors: { wall: "#d9a066", roof: "#b9784a", trim: "#f2e4c9", door: "#7a3e1d", accent: "#2f6e8f" },
+    effect: "sandstone walls, carved jharokha bay balconies, domed chhatri pavilions, crenellated parapet and arched doorway",
+    chimney: false,
+    shutters: false,
+  },
   victorian: {
     label: "Victorian",
     description: "Tall house with a round turret, porch and painted trim",
@@ -154,6 +219,8 @@ export const STYLE_INFO: Record<Style, StyleInfo> = {
 export const TRADITION_INFO: Record<Tradition, { label: string; description: string }> = {
   contemporary: { label: "Contemporary", description: "Modern villa or minimalist" },
   "east-asian": { label: "East Asian", description: "Korean hanok, Japanese or Chinese" },
+  "southeast-asian": { label: "Southeast Asian", description: "Thai, Vietnamese, Filipino or Balinese" },
+  "south-asian": { label: "South Asian", description: "Indian haveli" },
   european: { label: "European", description: "Victorian, Tudor or Mediterranean" },
   american: { label: "American", description: "Colonial or log cabin" },
 };
@@ -163,3 +230,7 @@ export function stylesFor(t: Tradition | undefined): Style[] {
 }
 
 export const isEastAsian = (s: Style) => STYLE_INFO[s].tradition === "east-asian";
+export const isSoutheastAsian = (s: Style) => STYLE_INFO[s].tradition === "southeast-asian";
+/** Styles built around an exposed dark timber frame. */
+export const isTimberFramed = (s: Style) => isEastAsian(s) || isSoutheastAsian(s);
+export const isThatched = (s: Style) => s === "filipino" || s === "balinese";

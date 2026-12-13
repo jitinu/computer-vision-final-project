@@ -75,7 +75,7 @@ export default function HousePage() {
             <h2 className="font-semibold">At a glance</h2>
             <dl className="mt-3 grid grid-cols-3 gap-3 text-center">
               {[
-                ["Windows", params.windows],
+                ["Windows drawn", params.windows],
                 ["Doors", params.doors],
                 ["Floors", params.floors],
               ].map(([k, v]) => (

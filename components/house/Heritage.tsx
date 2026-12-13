@@ -3,7 +3,6 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { HouseParams } from "@/lib/house-params";
-import { isEastAsian } from "@/lib/styles";
 import { faceLength, WINDOW_SIZE, type Face, type Opening } from "./layout";
 import { TBox, useMats, type MaterialName } from "./materials";
 import { CrossGable } from "./roofs";
@@ -29,6 +28,8 @@ export function platformMargin(p: HouseParams) {
   if (p.style === "chinese") return 1.9;
   if (p.style === "hanok") return 1.3;
   if (p.style === "japanese") return 1.25;
+  if (p.style === "vietnamese") return 1.5;
+  if (p.style === "balinese") return 1.2;
   return 0;
 }
 
@@ -147,7 +148,7 @@ export function AsianShell({ p, openings }: { p: HouseParams; openings: Opening[
 /** Stone platform, wooden skirting and steps under raised East Asian houses (world coordinates). */
 export function Platform({ p, doorT }: { p: HouseParams; doorT: number }) {
   const { width: W, depth: D, base } = p;
-  if (!isEastAsian(p.style) || base <= 0) return null;
+  if (base <= 0 || platformMargin(p) <= 0) return null;
   const mg = platformMargin(p);
   const steps = Math.max(2, Math.round(base / 0.2));
   const sh = base / (steps + 0.4);

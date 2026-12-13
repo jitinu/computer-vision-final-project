@@ -1,9 +1,12 @@
-import { ERAS, HOUSEHOLDS, LIFESTYLES, PALETTES, SETTINGS, labelOf } from "./options";
+import { ERAS, HOUSEHOLDS, LIFESTYLES, LIGHTS, OCCUPANTS, PALETTES, PRIORITIES, SETTINGS, labelOf } from "./options";
+import { DREAM_LABEL, parseDream, type DreamExtra } from "./dream";
+import { readDrawing, type DrawnFacade } from "./drawing";
+import { matchCulture } from "./cultures";
 import { STYLE_INFO, stylesFor } from "./styles";
 import type { Answers, DetectionResult, Era, PaletteId, Setting, Style } from "./types";
 
 export type RoofType = "flat" | "gable" | "aframe" | "shed" | "hip" | "curved-hip";
-export type WallTexture = "siding" | "logs" | "brick" | "stone" | "stucco";
+export type WallTexture = "siding" | "logs" | "brick" | "stone" | "stucco" | "teak" | "bamboo" | "sandstone";
 
 export interface Colors {
   wall: string;
@@ -52,6 +55,14 @@ export interface HouseParams {
   shutters: boolean;
   /** Modern default: dark render panels with stone cladding accents. */
   modernPanels: boolean;
+  /** The drawn front facade; when set, front windows and doors follow it. */
+  drawn: DrawnFacade | null;
+  /** Windows per side or back wall per floor (the drawing only shows the front). */
+  sideWindows: number;
+  bigSideWindows: boolean;
+  lowMaintenance: boolean;
+  /** Yard extras from who lives there, priorities and free-text notes. */
+  extras: DreamExtra[];
   drivers: Driver[];
 }
 
@@ -74,7 +85,13 @@ const ROOF_SHAPE: Partial<Record<Style, { curve: number; upturn: number; overhan
   japanese: { curve: 0.4, upturn: 0.25, overhang: 1.3, height: 0.33, base: 0.55 },
   chinese: { curve: 0.9, upturn: 1.1, overhang: 1.7, height: 0.42, base: 0.6 },
   mediterranean: { curve: 0, upturn: 0, overhang: 0.6, height: 0.3, base: 0 },
+  vietnamese: { curve: 0.35, upturn: 0.45, overhang: 1.4, height: 0.36, base: 0.35 },
+  filipino: { curve: 0.15, upturn: 0, overhang: 1.0, height: 0.62, base: 1.5 },
+  balinese: { curve: 0.25, upturn: 0, overhang: 1.3, height: 0.58, base: 0.75 },
 };
+
+/** Raised floor height for houses on stilts or platforms without a hip roof. */
+const BASE_HEIGHT: Partial<Record<Style, number>> = { thai: 1.9 };
 
 const TEXTURE_LABEL: Record<WallTexture, string> = {
   siding: "wood clapboard siding",
@@ -82,6 +99,9 @@ const TEXTURE_LABEL: Record<WallTexture, string> = {
   brick: "brick walls",
   stone: "stone walls",
   stucco: "smooth stucco walls",
+  teak: "teak wood panel walls",
+  bamboo: "woven bamboo walls",
+  sandstone: "carved sandstone walls",
 };
 
 export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParams {
@@ -92,6 +112,19 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
   const info = STYLE_INFO[style];
   const roof = info.roof;
   const { shutters, chimney } = info;
+  const culture = a.culture?.trim();
+  if (culture) {
+    const match = matchCulture(culture);
+    drivers.push({
+      input: "Culture you typed",
+      value: culture,
+      effect:
+        match && match.exact && match.style === style
+          ? `built as a ${info.label}`
+          : `no dedicated ${culture} model yet, so it uses the ${info.label} you picked`,
+      source: "questionnaire",
+    });
+  }
   drivers.push({ input: "Style", value: info.label, effect: info.effect, source: src(a.style) });
 
   const era: Era = a.era ?? "new";
@@ -123,32 +156,53 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
     source: src(a.palette),
   });
 
-  const household = a.household ?? "2";
-  const [width, depth] = FOOTPRINT[household];
-  drivers.push({
-    input: "Household size",
-    value: labelOf(HOUSEHOLDS, household)!,
-    effect: `${width} m x ${depth} m footprint`,
-    source: src(a.household),
-  });
+  const useCv = !!det && det.is_house;
+  const drawing = useCv ? readDrawing(det) : null;
 
-  const floors = a.floors ?? info.floors;
+  const floors = a.floors ?? drawing?.rows ?? info.floors;
   drivers.push({
     input: "Floors",
     value: String(floors),
-    effect: `${floors} storey${floors > 1 ? "s" : ""} tall`,
-    source: a.floors ? "questionnaire" : "default",
+    effect: a.floors
+      ? `${floors} storey${floors > 1 ? "s" : ""} tall${drawing && drawing.rows !== floors ? ` (your drawing shows ${drawing.rows})` : ""}`
+      : drawing
+        ? `${floors} storey${floors > 1 ? "s" : ""}, one per row of windows in your drawing`
+        : `${floors} storey${floors > 1 ? "s" : ""} tall`,
+    source: a.floors ? "questionnaire" : drawing ? "cv" : "default",
   });
 
-  const useCv = !!det && det.is_house;
+  const household = a.household ?? "2";
+  const [baseWidth, depth] = FOOTPRINT[household];
+  // A wide drawing makes a wider house and a tall, narrow one a narrower house.
+  const widthScale = drawing ? Math.min(1.4, Math.max(0.7, 0.75 / (drawing.aspect / Math.max(1, drawing.rows)))) : 1;
+  const width = Math.round(baseWidth * widthScale * 2) / 2;
+  drivers.push({
+    input: "Household size",
+    value: labelOf(HOUSEHOLDS, household)!,
+    effect: `${depth} m deep footprint`,
+    source: src(a.household),
+  });
+  if (drawing) {
+    drivers.push({
+      input: "Drawing shape",
+      value: widthScale > 1.05 ? "Wide" : widthScale < 0.95 ? "Narrow" : "Balanced",
+      effect: `${width} m wide front, matching the width-to-height of your drawing`,
+      source: "cv",
+    });
+  }
+
   const lightDefault = { cozy: 4, balanced: 6, bright: 10 }[a.light ?? "balanced"];
   const windows = Math.min(useCv ? det!.windows : lightDefault, 30);
+  const priorities = a.priorities ?? [];
+  const sideWindows = { cozy: 1, balanced: 2, bright: 3 }[a.light ?? "balanced"] + (priorities.includes("views") ? 1 : 0);
   drivers.push(
     useCv
       ? {
           input: "Windows",
           value: `${det!.windows} detected`,
-          effect: `${windows} windows placed around the facade`,
+          effect: drawing
+            ? `front wall gets your ${windows} window${windows === 1 ? "" : "s"} at the spots and sizes you drew`
+            : `${windows} windows placed around the facade`,
           source: "cv",
         }
       : {
@@ -158,6 +212,14 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
           source: src(a.light),
         },
   );
+  if (drawing) {
+    drivers.push({
+      input: "Side and back windows",
+      value: labelOf(LIGHTS, a.light ?? "balanced")!,
+      effect: `about ${sideWindows} per wall per floor${priorities.includes("views") ? ", larger for the views" : ""} (your drawing only shows the front)`,
+      source: src(a.light),
+    });
+  }
 
   const detectedDoors = useCv ? det!.doors : 1;
   const doors = Math.max(1, Math.min(detectedDoors, 4));
@@ -167,7 +229,9 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
     effect:
       detectedDoors < 1
         ? "1 door (every house needs an entrance)"
-        : `${doors} door${doors > 1 ? "s" : ""}${detectedDoors > 4 ? " (capped at 4)" : ""}`,
+        : drawing
+          ? `${doors} door${doors > 1 ? "s" : ""} on the front, where you drew ${doors > 1 ? "them" : "it"}`
+          : `${doors} door${doors > 1 ? "s" : ""}${detectedDoors > 4 ? " (capped at 4)" : ""}`,
     source: useCv ? "cv" : "default",
   });
 
@@ -189,9 +253,11 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
   const has = (f: string) => a.features.includes(f as never);
   const lifestyle = a.lifestyle;
   const office = has("office") || lifestyle === "remote";
-  const patio = lifestyle === "entertainer";
-  const firepit = lifestyle === "outdoorsy";
-  const privacyHedge = lifestyle === "quiet";
+  const livesWith = a.livesWith ?? [];
+  const dreamExtras = parseDream(a.dream);
+  const patio = lifestyle === "entertainer" || livesWith.includes("guests") || priorities.includes("gatherings") || dreamExtras.includes("string-lights");
+  const firepit = lifestyle === "outdoorsy" || dreamExtras.includes("firepit");
+  const privacyHedge = lifestyle === "quiet" || priorities.includes("privacy");
   if (lifestyle) {
     const lifeEffect = {
       quiet: "privacy hedge along the back yard",
@@ -212,13 +278,54 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
         ? style === "mediterranean"
           ? "upper terrace with iron railing over the loggia"
           : "upper floor balcony with railing"
-        : ["hanok", "japanese", "chinese", "victorian", "mediterranean"].includes(style)
+        : style === "indian"
+          ? "carved jharokha bay windows"
+          : ["hanok", "japanese", "chinese", "thai", "vietnamese", "filipino", "balinese", "victorian", "mediterranean"].includes(style)
           ? "covered front veranda (single storey)"
           : "raised front terrace (single storey)",
   };
   for (const f of a.features) {
     drivers.push({ input: "Must-have", value: f === "office" ? "home office" : f, effect: featureEffect[f], source: "questionnaire" });
   }
+
+  const extras = new Set<DreamExtra>();
+  const occupantEffect: Record<string, [string, DreamExtra[]]> = {
+    kids: ["swing set and open play lawn", ["swing"]],
+    pets: ["fenced back yard and a dog house", ["pets", "fence"]],
+    elders: ["gentle ramp with handrails at the entrance", ["ramp"]],
+    accessible: ["step-free ramp to the front door", ["ramp"]],
+    guests: ["bigger patio with outdoor seating", ["bench"]],
+  };
+  for (const o of livesWith) {
+    const [effect, add] = occupantEffect[o];
+    add.forEach((x) => extras.add(x));
+    drivers.push({ input: "Lives with", value: labelOf(OCCUPANTS, o)!, effect, source: "questionnaire" });
+  }
+  const priorityEffect: Record<string, [string, DreamExtra[]]> = {
+    privacy: ["tall hedge and a fence around the yard", ["fence"]],
+    views: ["more and bigger windows on the sides and back", []],
+    gatherings: ["outdoor dining table under string lights", ["string-lights"]],
+    sustainability: ["solar panels and a rain barrel", ["solar"]],
+    "low-maintenance": ["gravel beds and hardy plants instead of lawn beds", []],
+    "quiet-retreat": ["garden bench and a hammock", ["bench", "hammock"]],
+  };
+  for (const pr of priorities) {
+    const [effect, add] = priorityEffect[pr];
+    add.forEach((x) => extras.add(x));
+    drivers.push({ input: "Matters most", value: labelOf(PRIORITIES, pr)!, effect, source: "questionnaire" });
+  }
+  if (a.dream?.trim()) {
+    dreamExtras.forEach((x) => extras.add(x));
+    drivers.push({
+      input: "Your dream home notes",
+      value: a.dream.trim().length > 40 ? `${a.dream.trim().slice(0, 40)}...` : a.dream.trim(),
+      effect: dreamExtras.length
+        ? `added ${dreamExtras.map((x) => DREAM_LABEL[x]).join(", ")}`
+        : "saved with your answers, nothing in it we can model yet",
+      source: "questionnaire",
+    });
+  }
+  if (patio) extras.delete("bench");
 
   const hasDemo = !!(a.demographics.ethnicity || a.demographics.ethnicityOther || a.demographics.ageRange);
   if (hasDemo) {
@@ -231,15 +338,28 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
   }
 
   const shape = ROOF_SHAPE[style];
-  const roofHeight = shape
+  // Follow the steepness of the roof in the drawing (about 0.84 rise over run is a typical drawn roof).
+  const roofScale = drawing?.roofPitch ? Math.min(1.5, Math.max(0.65, drawing.roofPitch / 0.84)) : 1;
+  if (drawing?.roofPitch) {
+    drivers.push({
+      input: "Roof pitch",
+      value: roofScale > 1.1 ? "Steep" : roofScale < 0.9 ? "Shallow" : "Medium",
+      effect:
+        roof === "flat" || roof === "shed"
+          ? `you drew a pointed roof, but the ${info.label} style uses a ${roof} roof`
+          : `${info.label} roof made ${roofScale > 1.1 ? "steeper" : roofScale < 0.9 ? "lower" : "about as steep as usual"} to match your drawing`,
+      source: "cv",
+    });
+  }
+  const roofHeight = roofScale * (shape
     ? depth * shape.height
     : roof === "aframe"
       ? depth * 0.75
       : roof === "gable"
-        ? depth * (style === "victorian" || style === "tudor" ? 0.55 : 0.42)
+        ? depth * (style === "thai" ? 0.9 : style === "victorian" || style === "tudor" ? 0.55 : 0.42)
         : roof === "shed"
           ? 1.4
-          : 0;
+          : 0);
 
   return {
     style,
@@ -249,7 +369,7 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
     roofCurve: shape?.curve ?? 0,
     roofUpturn: shape?.upturn ?? 0,
     roofOverhang: shape?.overhang ?? 0.5,
-    base: shape?.base ?? 0,
+    base: shape?.base ?? BASE_HEIGHT[style] ?? 0,
     wallTexture,
     floors,
     floorHeight: 3,
@@ -270,16 +390,21 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
     chimney,
     shutters,
     modernPanels,
+    drawn: drawing,
+    sideWindows,
+    bigSideWindows: priorities.includes("views"),
+    lowMaintenance: priorities.includes("low-maintenance"),
+    extras: [...extras],
     drivers,
   };
 }
 
 const SETTING_PREFS: Record<Setting, Style[]> = {
-  forest: ["cabin", "japanese", "tudor", "hanok", "modern"],
-  beach: ["modern", "mediterranean", "minimalist", "japanese", "colonial"],
-  city: ["minimalist", "modern", "victorian", "chinese", "colonial"],
-  suburb: ["colonial", "victorian", "modern", "hanok", "cabin"],
-  countryside: ["hanok", "tudor", "cabin", "mediterranean", "chinese", "minimalist", "colonial"],
+  forest: ["cabin", "japanese", "thai", "balinese", "indian", "tudor", "hanok", "modern"],
+  beach: ["modern", "mediterranean", "filipino", "balinese", "indian", "minimalist", "japanese", "colonial"],
+  city: ["minimalist", "modern", "victorian", "chinese", "vietnamese", "indian", "colonial"],
+  suburb: ["colonial", "victorian", "modern", "hanok", "thai", "indian", "cabin"],
+  countryside: ["hanok", "tudor", "cabin", "mediterranean", "vietnamese", "filipino", "indian", "chinese", "minimalist", "colonial"],
 };
 
 /** Lightly suggests a style within the chosen tradition from the setting (never from demographics). */
