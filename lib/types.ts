@@ -50,8 +50,6 @@ export interface Answers {
   livesWith?: Occupant[];
   /** Up to three things that matter most in the home. */
   priorities?: Priority[];
-  /** Free text: anything else about the dream home. */
-  dream?: string;
   demographics: Demographics;
 }
 

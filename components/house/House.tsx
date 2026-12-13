@@ -639,20 +639,6 @@ function plantsFor(p: HouseParams, doorT: number, frontOffset: number): PlantSpe
       out.push({ kind: "bush", x: p.garage ? -W / 2 - 4.8 : -W / 2 - 1.2, z: D / 2 + 1.2, s: 1.1 });
     }
   }
-  if (p.extras.includes("fruit-trees")) {
-    for (const [fx, fz] of [
-      [-W / 2 - 6, -D / 2 - 5],
-      [-W / 2 - 3, -D / 2 - 7],
-      [W / 2 + 6, -D / 2 - 9],
-    ])
-      out.push({ kind: "round", x: fx, z: fz, s: 0.75 });
-  }
-  if (p.extras.includes("flowers") && !p.garden) {
-    for (let x = -W / 2 + 0.5; x < W / 2 - 0.3; x += 0.75) {
-      if (Math.abs(x - doorT) < 1.3) continue;
-      out.push({ kind: "flowers", x, z: D / 2 + 1.0 + frontOffset, s: 0.9, y: 0.05 });
-    }
-  }
   if (p.era === "historic") {
     // Overgrown planting hugging the walls of an old house.
     for (let z = -D / 2 + 0.6; z < D / 2; z += 1.1) out.push({ kind: "bush", x: W / 2 + 0.6 + platformMargin(p), z, s: 1.2 });

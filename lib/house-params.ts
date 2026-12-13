@@ -1,5 +1,5 @@
 import { ERAS, HOUSEHOLDS, LIFESTYLES, LIGHTS, OCCUPANTS, PALETTES, PRIORITIES, SETTINGS, labelOf } from "./options";
-import { DREAM_LABEL, parseDream, type DreamExtra } from "./dream";
+import type { YardExtra } from "./extras";
 import { readDrawing, type DrawnFacade } from "./drawing";
 import { matchCulture } from "./cultures";
 import { STYLE_INFO, stylesFor } from "./styles";
@@ -62,7 +62,7 @@ export interface HouseParams {
   bigSideWindows: boolean;
   lowMaintenance: boolean;
   /** Yard extras from who lives there, priorities and free-text notes. */
-  extras: DreamExtra[];
+  extras: YardExtra[];
   drivers: Driver[];
 }
 
@@ -254,9 +254,8 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
   const lifestyle = a.lifestyle;
   const office = has("office") || lifestyle === "remote";
   const livesWith = a.livesWith ?? [];
-  const dreamExtras = parseDream(a.dream);
-  const patio = lifestyle === "entertainer" || livesWith.includes("guests") || priorities.includes("gatherings") || dreamExtras.includes("string-lights");
-  const firepit = lifestyle === "outdoorsy" || dreamExtras.includes("firepit");
+  const patio = lifestyle === "entertainer" || livesWith.includes("guests") || priorities.includes("gatherings");
+  const firepit = lifestyle === "outdoorsy";
   const privacyHedge = lifestyle === "quiet" || priorities.includes("privacy");
   if (lifestyle) {
     const lifeEffect = {
@@ -288,8 +287,8 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
     drivers.push({ input: "Must-have", value: f === "office" ? "home office" : f, effect: featureEffect[f], source: "questionnaire" });
   }
 
-  const extras = new Set<DreamExtra>();
-  const occupantEffect: Record<string, [string, DreamExtra[]]> = {
+  const extras = new Set<YardExtra>();
+  const occupantEffect: Record<string, [string, YardExtra[]]> = {
     kids: ["swing set and open play lawn", ["swing"]],
     pets: ["fenced back yard and a dog house", ["pets", "fence"]],
     elders: ["gentle ramp with handrails at the entrance", ["ramp"]],
@@ -301,7 +300,7 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
     add.forEach((x) => extras.add(x));
     drivers.push({ input: "Lives with", value: labelOf(OCCUPANTS, o)!, effect, source: "questionnaire" });
   }
-  const priorityEffect: Record<string, [string, DreamExtra[]]> = {
+  const priorityEffect: Record<string, [string, YardExtra[]]> = {
     privacy: ["tall hedge and a fence around the yard", ["fence"]],
     views: ["more and bigger windows on the sides and back", []],
     gatherings: ["outdoor dining table under string lights", ["string-lights"]],
@@ -313,17 +312,6 @@ export function deriveHouse(a: Answers, det: DetectionResult | null): HouseParam
     const [effect, add] = priorityEffect[pr];
     add.forEach((x) => extras.add(x));
     drivers.push({ input: "Matters most", value: labelOf(PRIORITIES, pr)!, effect, source: "questionnaire" });
-  }
-  if (a.dream?.trim()) {
-    dreamExtras.forEach((x) => extras.add(x));
-    drivers.push({
-      input: "Your dream home notes",
-      value: a.dream.trim().length > 40 ? `${a.dream.trim().slice(0, 40)}...` : a.dream.trim(),
-      effect: dreamExtras.length
-        ? `added ${dreamExtras.map((x) => DREAM_LABEL[x]).join(", ")}`
-        : "saved with your answers, nothing in it we can model yet",
-      source: "questionnaire",
-    });
   }
   if (patio) extras.delete("bench");
 

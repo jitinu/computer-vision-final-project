@@ -3,7 +3,7 @@
 A Next.js (React + TypeScript + Tailwind) website that turns a sketch into a 3D house:
 
 1. **Draw** (`/detect`): the user draws a house on a drawing pad (or uploads a picture of one). The drawing is sent to the computer vision detector in `api/_detector.py`, which checks that it is a house and counts the windows and doors.
-2. **Questions** (`/questionnaire`): only unlocked once the detector says the drawing is a house. The questions try to understand the person's ideal home: who lives there (kids, pets, older family, wheelchair users, guests), what matters most (privacy, views, gatherings, sustainability, low maintenance, a quiet retreat), the architecture they love, how old the house should feel, setting, colors, features, a free-text "dream home" box, plus an optional demographics step. For architecture, users can type any culture or country. If a dedicated model exists (Korean hanok, Japanese, Chinese courtyard, Thai, Vietnamese, Filipino bahay kubo, Balinese / Indonesian, Indian haveli, Victorian, Tudor, Mediterranean, Colonial, cabin, modern, minimalist) the site offers it; otherwise it names the closest model and says it is not an exact match (`lib/cultures.ts`). Demographics never pick the style.
+2. **Questions** (`/questionnaire`): only unlocked once the detector says the drawing is a house. The questions try to understand the person's ideal home: who lives there (kids, pets, older family, wheelchair users, guests), what matters most (privacy, views, gatherings, sustainability, low maintenance, a quiet retreat), the architecture they love, how old the house should feel, setting, colors, features, plus an optional demographics step. For architecture, users can type any culture or country. If a dedicated model exists (Korean hanok, Japanese, Chinese courtyard, Thai, Vietnamese, Filipino bahay kubo, Balinese / Indonesian, Indian haveli, Victorian, Tudor, Mediterranean, Colonial, cabin, modern, minimalist) the site offers it; otherwise it names the closest model and says it is not an exact match (`lib/cultures.ts`). Demographics never pick the style.
 3. **3D house** (`/house`): only unlocked after the drawing passes and the questions are answered. A realistic 3D house built with `@react-three/fiber`, `@react-three/drei` and `@react-three/postprocessing`, driven by the detected counts and the answers. The front of the house follows the drawing: the wall proportions, roof pitch, number of window rows (floors) and the position and size of each window and door come from the detector boxes (`lib/drawing.ts`). A summary panel shows which input drove each feature.
 
 If the drawing is not a house, the user is asked to redraw it. Opening the questions or the 3D page early shows a message pointing back to the previous step.
@@ -169,7 +169,6 @@ lib/
   house-params.ts        Maps answers + detections to 3D parameters
   drawing.ts             Reads the drawn facade from the detector boxes
   cultures.ts            Typed culture -> built style or closest style
-  dream.ts               Free-text dream home -> yard extras
 public/
   hdri/, textures/       CC0 lighting and material assets
 ```

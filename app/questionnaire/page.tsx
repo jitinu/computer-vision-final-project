@@ -7,7 +7,6 @@ import { suggestStyle } from "@/lib/house-params";
 import { STYLE_INFO, stylesFor } from "@/lib/styles";
 import { matchCulture } from "@/lib/cultures";
 import { readDrawing } from "@/lib/drawing";
-import { DREAM_LABEL, parseDream } from "@/lib/dream";
 import {
   AGE_RANGES,
   ERAS,
@@ -37,7 +36,6 @@ type Step =
   | { kind: "floors"; title: string; subtitle: string }
   | { kind: "features"; title: string; subtitle: string }
   | { kind: "multi"; key: "livesWith" | "priorities"; title: string; subtitle: string; options: Option<string>[]; max?: number }
-  | { kind: "dream"; title: string; subtitle: string }
   | { kind: "demographics"; title: string; subtitle: string }
   | { kind: "review"; title: string; subtitle: string };
 
@@ -80,11 +78,6 @@ const STEPS: Step[] = [
     options: LIGHTS,
   },
   { kind: "features", title: "Must-have features", subtitle: "Select all that apply, or none." },
-  {
-    kind: "dream",
-    title: "Anything else about your dream home?",
-    subtitle: "Optional. Describe it in your own words, for example \"a koi pond and a hammock\".",
-  },
   { kind: "demographics", title: "About you (optional)", subtitle: "Entirely optional. You can skip this step." },
   { kind: "review", title: "Review your answers", subtitle: "Everything look right?" },
 ];
@@ -124,7 +117,6 @@ export default function QuestionnairePage() {
   const cultureMatch = culture ? matchCulture(culture) : null;
   const cultureSuggests = !!cultureMatch && (!answers.tradition || STYLE_INFO[cultureMatch.style].tradition === answers.tradition);
   const suggested = cultureSuggests ? cultureMatch!.style : suggestStyle(answers);
-  const dreamExtras = parseDream(answers.dream);
 
   const toggleMulti = (key: "livesWith" | "priorities", v: string, max?: number) => {
     const cur = (answers[key] ?? []) as string[];
@@ -301,29 +293,6 @@ export default function QuestionnairePage() {
           </div>
         )}
 
-        {step.kind === "dream" && (
-          <div>
-            <textarea
-              rows={4}
-              value={answers.dream ?? ""}
-              onChange={(e) => updateAnswers({ dream: e.target.value })}
-              placeholder="A big vegetable garden, a hammock, space for my dog, a fountain by the door..."
-              className="w-full rounded-xl border border-neutral-300 bg-white px-4 py-3"
-            />
-            {answers.dream?.trim() && (
-              <p className="mt-3 text-sm text-neutral-600">
-                {dreamExtras.length ? (
-                  <>
-                    We&apos;ll add: <span className="font-medium text-neutral-900">{dreamExtras.map((x) => DREAM_LABEL[x]).join(", ")}</span>. The rest is saved
-                    with your answers.
-                  </>
-                ) : (
-                  "Saved with your answers. Nothing in it matches something we can build in 3D yet."
-                )}
-              </p>
-            )}
-          </div>
-        )}
 
         {step.kind === "features" && (
           <div className="grid gap-3 sm:grid-cols-2">
@@ -420,7 +389,6 @@ export default function QuestionnairePage() {
                 ["Floors", answers.floors ? String(answers.floors) : undefined, "floors"],
                 ["Natural light", labelOf(LIGHTS, answers.light), "light"],
                 ["Features", answers.features.length ? answers.features.map((f) => labelOf(FEATURES, f)).join(", ") : "None", "features"],
-                ["Dream home notes", answers.dream?.trim() ? (answers.dream.trim().length > 40 ? `${answers.dream.trim().slice(0, 40)}...` : answers.dream.trim()) : "None", "dream"],
                 [
                   "Demographics",
                   answers.demographics.ethnicity || answers.demographics.ageRange ? "Provided (not used for design)" : "Skipped",
@@ -452,7 +420,7 @@ export default function QuestionnairePage() {
           Back
         </button>
         <div className="flex items-center gap-3">
-          {(step.kind === "demographics" || step.kind === "dream" || step.kind === "multi") && (
+          {(step.kind === "demographics" || step.kind === "multi") && (
             <button type="button" onClick={() => setI(i + 1)} className="text-sm text-neutral-500 underline">
               Skip this step
             </button>

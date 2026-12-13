@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { HouseParams } from "@/lib/house-params";
-import type { DreamExtra } from "@/lib/dream";
+import type { YardExtra } from "@/lib/extras";
 import { TBox, useMats } from "./materials";
 import { Tube } from "./roofs";
 
@@ -129,57 +129,7 @@ function RainBarrel({ position }: { position: Vec3 }) {
   );
 }
 
-function KoiPond({ position }: { position: Vec3 }) {
-  const { m } = useMats();
-  const koi = useStd({ color: "#ff7a1a", roughness: 0.4 });
-  const pad = useStd({ color: "#3f7a32", roughness: 0.8 });
-  const stones = useMemo(() => Array.from({ length: 18 }, (_, i) => (i / 18) * Math.PI * 2), []);
-  return (
-    <group position={position}>
-      <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[1.4, 1, 1]} material={m.water}>
-        <circleGeometry args={[1.25, 32]} />
-      </mesh>
-      {stones.map((a, i) => (
-        <mesh key={i} position={[Math.cos(a) * 1.75 * 1.0, 0.1, Math.sin(a) * 1.3]} scale={[1, 0.6, 1]} material={m.stone} castShadow>
-          <sphereGeometry args={[0.24 + (i % 3) * 0.05, 10, 8]} />
-        </mesh>
-      ))}
-      {[[-0.5, 0.3], [0.6, -0.3], [0.1, 0.6]].map(([x, z], i) => (
-        <mesh key={i} position={[x, 0.05, z]} rotation={[-Math.PI / 2, 0, i]} material={pad}>
-          <circleGeometry args={[0.18, 12, 0.3, Math.PI * 1.8]} />
-        </mesh>
-      ))}
-      {[[0.3, 0.1, 0.4], [-0.4, -0.35, 2]].map(([x, z, r], i) => (
-        <mesh key={i} position={[x, 0.02, z]} rotation={[0, r, 0]} scale={[1, 0.4, 0.4]} material={koi}>
-          <sphereGeometry args={[0.16, 10, 8]} />
-        </mesh>
-      ))}
-    </group>
-  );
-}
 
-function Fountain({ position }: { position: Vec3 }) {
-  const { m } = useMats();
-  return (
-    <group position={position}>
-      <mesh position={[0, 0.25, 0]} material={m.cutStone} castShadow receiveShadow>
-        <cylinderGeometry args={[1.1, 1.2, 0.5, 28]} />
-      </mesh>
-      <mesh position={[0, 0.48, 0]} material={m.water}>
-        <cylinderGeometry args={[0.98, 0.98, 0.04, 28]} />
-      </mesh>
-      <mesh position={[0, 0.9, 0]} material={m.cutStone} castShadow>
-        <cylinderGeometry args={[0.12, 0.18, 0.9, 12]} />
-      </mesh>
-      <mesh position={[0, 1.35, 0]} material={m.cutStone} castShadow>
-        <cylinderGeometry args={[0.5, 0.25, 0.18, 20]} />
-      </mesh>
-      <mesh position={[0, 1.45, 0]} material={m.water}>
-        <cylinderGeometry args={[0.42, 0.42, 0.03, 20]} />
-      </mesh>
-    </group>
-  );
-}
 
 function Hammock({ position }: { position: Vec3 }) {
   const pts = useMemo(
@@ -199,34 +149,6 @@ function Hammock({ position }: { position: Vec3 }) {
   );
 }
 
-function VegetableBeds({ position }: { position: Vec3 }) {
-  const leaf = useStd({ color: "#4d8a35", roughness: 0.9 });
-  const tomato = useStd({ color: "#d1352b", roughness: 0.5 });
-  return (
-    <group position={position}>
-      {[-0.9, 0.9].map((x) => (
-        <group key={x} position={[x, 0, 0]}>
-          <TBox size={[1.2, 0.4, 2.6]} mat="wood" position={[0, 0.2, 0]} />
-          <TBox size={[1.05, 0.05, 2.45]} mat="soil" position={[0, 0.4, 0]} cast={false} />
-          {Array.from({ length: 6 }).flatMap((_, i) =>
-            [-0.25, 0.25].map((dx) => (
-              <group key={`${i}${dx}`} position={[dx, 0.5, -1 + i * 0.4]}>
-                <mesh material={leaf} castShadow>
-                  <sphereGeometry args={[0.15, 8, 6]} />
-                </mesh>
-                {x > 0 && i % 2 === 0 && (
-                  <mesh position={[0.08, 0.05, 0.08]} material={tomato}>
-                    <sphereGeometry args={[0.05, 8, 6]} />
-                  </mesh>
-                )}
-              </group>
-            )),
-          )}
-        </group>
-      ))}
-    </group>
-  );
-}
 
 function Bench({ position }: { position: Vec3 }) {
   return (
@@ -317,12 +239,12 @@ function Ramp({ p, doorT, edge }: { p: HouseParams; doorT: number; edge: number 
   );
 }
 
-const SLOTTED: DreamExtra[] = ["swing", "pets", "pond", "vegetables", "hammock", "fountain", "bench", "solar"];
+const SLOTTED: YardExtra[] = ["swing", "pets", "hammock", "bench", "solar"];
 
 /** Places the yard extras the questions asked for into free spots around the house. */
 export function Extras({ p, doorT, frontOffset, entryEdge }: { p: HouseParams; doorT: number; frontOffset: number; entryEdge: number }) {
   const W = p.width, D = p.depth;
-  const has = (e: DreamExtra) => p.extras.includes(e);
+  const has = (e: YardExtra) => p.extras.includes(e);
   const slots: Vec3[] = [
     [-W / 2 - 4.5, 0, -D / 2 - 3.5],
     [p.garage ? -W / 2 - 8 : -W / 2 - 3.4, 0, D / 2 + frontOffset + 3],
@@ -342,14 +264,8 @@ export function Extras({ p, doorT, frontOffset, entryEdge }: { p: HouseParams; d
             return <SwingSet key={e} position={pos} />;
           case "pets":
             return <DogHouse key={e} position={pos} />;
-          case "pond":
-            return <KoiPond key={e} position={pos} />;
-          case "vegetables":
-            return <VegetableBeds key={e} position={pos} />;
           case "hammock":
             return <Hammock key={e} position={pos} />;
-          case "fountain":
-            return <Fountain key={e} position={pos} />;
           case "bench":
             return <Bench key={e} position={pos} />;
           case "solar":
