@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 export const DEMO_VIDEO_SRC = "/demo/housevision-demo.mp4";
 export const DEMO_POSTER_SRC = "/demo/housevision-demo-poster.jpg";
@@ -32,41 +33,43 @@ export function DemoVideoButton() {
         </svg>
         Demo video
       </button>
-      {open && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="HouseVision demo video"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
-          onClick={() => setOpen(false)}
-        >
-          <div className="relative w-full max-w-6xl" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="absolute -top-11 right-0 rounded-full bg-white/10 px-3 py-1.5 text-sm text-white transition hover:bg-white/20"
-            >
-              Close
-            </button>
-            <video
-              ref={video}
-              src={DEMO_VIDEO_SRC}
-              poster={DEMO_POSTER_SRC}
-              controls
-              autoPlay
-              playsInline
-              className="aspect-video w-full rounded-xl bg-black shadow-2xl"
-            />
-            <p className="mt-3 text-center text-xs text-white/60">
-              Music: &ldquo;Inspired&rdquo; by Kevin MacLeod (incompetech.com), licensed under{" "}
-              <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
-                CC BY 4.0
-              </a>
-              . The drone flight and interior are an artistic preview.
-            </p>
-          </div>
-        </div>
-      )}
+      {open &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="HouseVision demo video"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+            onClick={() => setOpen(false)}
+          >
+            <div className="relative w-full max-w-6xl" onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="absolute -top-11 right-0 rounded-full bg-white/10 px-3 py-1.5 text-sm text-white transition hover:bg-white/20"
+              >
+                Close
+              </button>
+              <video
+                ref={video}
+                src={DEMO_VIDEO_SRC}
+                poster={DEMO_POSTER_SRC}
+                controls
+                autoPlay
+                playsInline
+                className="mx-auto aspect-video max-h-[80vh] w-full rounded-xl bg-black shadow-2xl"
+              />
+              <p className="mt-3 text-center text-xs text-white/60">
+                Music: &ldquo;Inspired&rdquo; by Kevin MacLeod (incompetech.com), licensed under{" "}
+                <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+                  CC BY 4.0
+                </a>
+                . The drone flight and interior are an artistic preview.
+              </p>
+            </div>
+          </div>,
+          document.body,
+        )}
     </>
   );
 }
