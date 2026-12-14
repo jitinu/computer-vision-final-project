@@ -152,7 +152,7 @@ On the 3D house page, **Walk around as a character** puts a character (the "X Bo
 
 ## Demo video
 
-The **Demo video** button at the top of every page plays `public/demo/housevision-demo.mp4` (about 2 minutes, 1080p). It shows a drawing being checked by the detector, the questionnaire, the generated 3D house, a drone flight in through the front door and around the generated interior, and the character walking through the house.
+The **Demo video** button at the top of every page plays `public/demo/housevision-demo.mp4` (65 seconds, 1080p). It shows a drawing being checked by the detector, the questionnaire, the generated 3D house, and a drone flight through an artistic preview of the interior.
 
 Music: "Inspired" by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under [Creative Commons: By Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
 
