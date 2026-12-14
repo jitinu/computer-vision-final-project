@@ -7,7 +7,7 @@ dependencies = [
   "fastapi",
   "python-multipart",
   "lazy_loader",
-  "scikit-image==0.26.0",  # must match api/_skimage_stubs.json
+  "scikit-image==0.25.2",  # same as Colab; must match api/_skimage_stubs.json
   "numpy",
   "pillow",
 ]
