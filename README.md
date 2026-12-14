@@ -41,10 +41,10 @@ Other scripts: `npm run build`, `npm run start`, `npm run lint`.
 
 1. Fix EXIF orientation, flatten transparency onto white, convert to grayscale, resize to 256 x 256.
 2. Canny edge detection (`sigma=1`).
-3. Probabilistic Hough transform to find straight lines.
+3. Probabilistic Hough transform to find straight lines, run with three random seeds (1, 2, 3) and combined so fewer lines are missed.
 4. **House check**: look for two vertical wall lines and two slanted roof lines that meet. If they are not found, the result is "not a house".
-5. **Windows**: connected ink regions inside the walls that are roughly square, have a closed frame on all four sides and a divider through the middle.
-6. **Doors**: pairs of vertical lines that stand near the ground line and are joined by a horizontal top, found with a second Hough pass.
+5. **Windows**: connected ink regions inside the walls and below the roof lines that are roughly square, have a closed frame on all four sides and a divider through the middle.
+6. **Doors**: a horizontal top line (from a second Hough pass) with ink running down both of its ends to the ground line, at least 1.2 times taller than it is wide.
 
 `cv-server/app.py` exposes it with FastAPI:
 

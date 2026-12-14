@@ -37,7 +37,11 @@ def detect(pil_image: Image.Image) -> dict:
     gray = transform.resize(gray, (SIZE, SIZE))
 
     edges = canny(gray, sigma=1)
-    lines = probabilistic_hough_line(edges, threshold=10, line_length=35, line_gap=20, rng=1)
+
+    lines = []
+    for seed in [1, 2, 3]:
+        found = probabilistic_hough_line(edges, threshold=10, line_length=35, line_gap=20, rng=seed)
+        lines.extend(found)
 
     walls = []
     roofs = []
@@ -108,6 +112,9 @@ def detect(pil_image: Image.Image) -> dict:
             "message": "Doesn't look like a house",
         }
 
+    # Extra output only: keep the matched roof lines, because a and b are reused by the loops below.
+    roof_peak_y = min(b[1], d[1])
+
     # remember that this only if it detects a house
     windows = []
     doors = []
@@ -115,7 +122,7 @@ def detect(pil_image: Image.Image) -> dict:
 
     house_left = (left[0][0] + left[1][0]) / 2
     house_right = (right[0][0] + right[1][0]) / 2
-    house_top = min(left[0][1], right[0][1]) - 35
+    house_top = min(b[1], d[1]) - 8
     house_bottom = max(left[1][1], right[1][1])
 
     for wall in walls:
@@ -123,6 +130,20 @@ def detect(pil_image: Image.Image) -> dict:
 
         if abs(x - house_left) < 15 or abs(x - house_right) < 15:
             house_bottom = max(house_bottom, wall[1][1])
+
+    # find how high the roof is at each x pos
+    peak_x = (b[0] + d[0]) / 2
+
+    def roof_height(x):
+        if x < peak_x:
+            p, q = a, b
+        else:
+            p, q = c, d
+
+        if p[0] == q[0]:
+            return min(p[1], q[1])
+
+        return p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0])
 
     ink = gray < 0.5
     labeled = measure.label(ink)
@@ -137,6 +158,9 @@ def detect(pil_image: Image.Image) -> dict:
         if not (0.6 < width / height < 1.8):
             continue
         if not (house_left + 3 < x1 and x2 < house_right - 3 and top > house_top + 3 and bottom < house_bottom - 3):
+            continue
+
+        if top < max(roof_height(x1), roof_height(x2)) + 3:
             continue
 
         crop = ink[top:bottom, x1:x2]
@@ -160,77 +184,71 @@ def detect(pil_image: Image.Image) -> dict:
 
     details = probabilistic_hough_line(edges, threshold=8, line_length=12, line_gap=15, rng=0)
 
-    vertical = []
     horizontal = []
+
     for a, b in details:
         dx = b[0] - a[0]
         dy = b[1] - a[1]
 
-        if abs(dx) < 8 and abs(dy) > 25:
-            if a[1] > b[1]:
-                a, b = b, a
-            vertical.append((a, b))
-
-        elif abs(dy) < 8 and abs(dx) > 12:
+        if abs(dy) < 8 and abs(dx) > 12:
             if a[0] > b[0]:
                 a, b = b, a
             horizontal.append((a, b))
 
-    for side1 in vertical:
-        for side2 in vertical:
-            x1 = (side1[0][0] + side1[1][0]) / 2
-            x2 = (side2[0][0] + side2[1][0]) / 2
+    for a, b in horizontal:
+        x1 = a[0]
+        x2 = b[0]
+        ytop = (a[1] + b[1]) / 2
 
-            if not (15 < x2 - x1 < 75):
-                continue
+        if not (18 < x2 - x1 < 70):
+            continue
 
-            if not (house_left + 5 < x1 < x2 < house_right - 5):
-                continue
+        if not (house_left + 6 < x1 < x2 < house_right - 6):
+            continue
 
-            if not (abs(side1[1][1] - house_bottom) < 40 and abs(side2[1][1] - house_bottom) < 40):
-                continue
+        if not (max(left[0][1], right[0][1]) + 12 < ytop < house_bottom - 40):
+            continue
 
-            if abs(side1[0][1] - side2[0][1]) > 13:
-                continue
+        if house_bottom - ytop < 1.2 * (x2 - x1):
+            continue
 
-            if not (
-                side1[0][1] > max(left[0][1], right[0][1]) + 10
-                and side2[0][1] > max(left[0][1], right[0][1]) + 10
-            ):
-                continue
+        top = int(ytop) + 4
+        bottom = min(256, int(house_bottom) - 3)
 
-            connected = False
+        if bottom <= top:
+            continue
 
-            for a, b in horizontal:
-                if (
-                    abs(a[0] - side1[0][0]) < 13
-                    and abs(b[0] - side2[0][0]) < 13
-                    and abs(a[1] - side1[0][1]) < 12
-                    and abs(b[1] - side2[0][1]) < 12
-                ):
-                    connected = True
-                    break
+        side1 = np.mean(np.any(ink[top:bottom, max(0, x1 - 5) : min(256, x1 + 6)], axis=1))
+        side2 = np.mean(np.any(ink[top:bottom, max(0, x2 - 5) : min(256, x2 + 6)], axis=1))
 
-            if connected:
-                already = False
+        if side1 < 0.55 or side2 < 0.55:
+            continue
 
-                for old in doors:
-                    if abs(old[0] - x1) < 12 and abs(old[1] - x2) < 12:
-                        already = True
-                        break
+        near1 = np.mean(np.any(ink[max(top, bottom - 20) : bottom, max(0, x1 - 5) : min(256, x1 + 6)], axis=1))
+        near2 = np.mean(np.any(ink[max(top, bottom - 20) : bottom, max(0, x2 - 5) : min(256, x2 + 6)], axis=1))
 
-                if not already:
-                    doors.append((x1, x2))
-                    door_tops.append(min(side1[0][1], side2[0][1]))
+        if near1 < 0.55 or near2 < 0.55:
+            continue
+
+        already = False
+
+        for old in doors:
+            if abs(old[0] - x1) < 12 and abs(old[1] - x2) < 12:
+                already = True
+                break
+
+        if not already:
+            doors.append((x1, x2))
+            door_tops.append(ytop)
 
     def norm(x1, y1, x2, y2):
         return [round(float(v) / SIZE, 4) for v in (x1, y1, x2, y2)]
 
     boxes = [{"label": "house", "box": norm(house_left, max(house_top, 0), house_right, house_bottom)}]
     # Extra output only (does not affect detection): the roof triangle found above, so the
-    # website can match the drawn roof pitch. b and d are the two roof lines' peak ends.
+    # website can match the drawn roof pitch.
     wall_top = min(left[0][1], right[0][1])
-    peak_y = max(min(b[1], d[1]), 0)
+    peak_y = max(roof_peak_y, 0)
     boxes.append({"label": "roof", "box": norm(house_left, peak_y, house_right, wall_top)})
     for top, x1, bottom, x2 in windows:
         boxes.append({"label": "window", "box": norm(x1, top, x2, bottom)})
