@@ -24,9 +24,10 @@ export interface WalkState {
   running: boolean;
 }
 
-const R = 0.24;
-const ROBOT = "/models/robot.glb";
-const ROBOT_H = 1.25;
+const R = 0.2;
+const ROBOT = "/models/character.glb";
+const ROBOT_H = 1.6;
+const CLIPS: Record<string, string> = { Idle: "idle", Walking: "walk", Running: "run" };
 const hit = (x: number, z: number, rs: Rect[], r = R) => rs.some((b) => x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r);
 
 export function outsideColliders(p: HouseParams): Rect[] {
@@ -207,6 +208,11 @@ export function Robot({ state, visible, clock }: { state: MutableRefObject<WalkS
     m.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh) {
+        const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
+        mat.color.set(mat.name.includes("Joints") ? "#2b3340" : "#7f9cc4");
+        mat.roughness = 0.45;
+        mat.metalness = 0.15;
+        mesh.material = mat;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         mesh.frustumCulled = false;
@@ -224,10 +230,16 @@ export function Robot({ state, visible, clock }: { state: MutableRefObject<WalkS
     const s = state.current;
     g.position.copy(s.pos);
     g.rotation.y = s.facing;
-    const want = s.moving ? (s.running ? "Running" : "Walking") : "Idle";
+    const want = CLIPS[s.moving ? (s.running ? "Running" : "Walking") : "Idle"];
     if (want !== current.current) {
-      actions[current.current]?.fadeOut(0.2);
-      actions[want]?.reset().fadeIn(0.2).play();
+      // Fades are scheduled in mixer time, which demo renders rewind every frame, so swap clips instantly there.
+      if (clock) {
+        actions[current.current]?.stop();
+        actions[want]?.reset().setEffectiveWeight(1).play();
+      } else {
+        actions[current.current]?.fadeOut(0.2);
+        actions[want]?.reset().fadeIn(0.2).play();
+      }
       current.current = want;
     }
     if (clock) mixer.setTime(clock.current);
@@ -342,7 +354,7 @@ export function Walker({
     }
 
     // Camera.
-    const eye = firstPerson ? 1.4 : 1.1;
+    const eye = firstPerson ? 1.5 : 1.3;
     tmp.target.set(s.pos.x, s.pos.y + eye, s.pos.z);
     const cp = Math.cos(s.camPitch), sp = Math.sin(s.camPitch);
     const fx = Math.sin(s.camYaw), fz = Math.cos(s.camYaw);

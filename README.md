@@ -143,7 +143,7 @@ Key files: `lib/house-params.ts` (answers + detection to parameters), `component
 
 ### Walk mode
 
-On the 3D house page, **Walk around as a character** puts a robot (the CC0 "RobotExpressive" model from the three.js examples, `public/models/robot.glb`) in front of the house. **Go inside** starts in the entrance hall.
+On the 3D house page, **Walk around as a character** puts a character (the "X Bot" mannequin from Mixamo, as shipped in the three.js examples, `public/models/character.glb`) in front of the house. **Go inside** starts in the entrance hall.
 
 - WASD or arrow keys walk, Shift runs, dragging the view looks around, V switches between third and first person, Esc leaves walk mode. On touch screens use the on-screen arrows.
 - Walking into the front door (placed where the door was drawn) goes inside; walking back out of it goes outside.
@@ -152,7 +152,7 @@ On the 3D house page, **Walk around as a character** puts a robot (the CC0 "Robo
 
 ## Demo video
 
-The **Demo video** button at the top of every page plays `public/demo/housevision-demo.mp4` (about 2 minutes, 1080p). It shows a drawing being checked by the detector, the questionnaire, the generated 3D house, a drone flight to the front door, and the robot character walking through the generated interior.
+The **Demo video** button at the top of every page plays `public/demo/housevision-demo.mp4` (about 2 minutes, 1080p). It shows a drawing being checked by the detector, the questionnaire, the generated 3D house, a drone flight in through the front door and around the generated interior, and the character walking through the house.
 
 Music: "Inspired" by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under [Creative Commons: By Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
 

@@ -229,6 +229,10 @@ export function planInterior(p: HouseParams): InteriorPlan {
     }
   }
 
+  // One-floor homes get a bedroom corner behind a partition in the back of the living side.
+  const bedroomCorner = Math.abs(livSpan[1] - livSpan[0]) >= 1.6 && p.floors === 1 && p.depth >= 7;
+  if (bedroomCorner) backUsedLiv = 2.7;
+
   // Living room on the other side, facing a media or fireplace wall.
   const livW = Math.abs(livSpan[1] - livSpan[0]);
   const lz0 = z0 + backUsedLiv + 0.7;
@@ -259,8 +263,7 @@ export function planInterior(p: HouseParams): InteriorPlan {
     lights.push({ floor: 0, x: sideWall - s * (gap / 2 + 0.6), z: lzc, kind: "down" });
   }
   lights.push({ floor: 0, x: doorX, z: z1 - 1.2, kind: "down" });
-  if (Math.abs(livSpan[1] - livSpan[0]) >= 1.6 && p.floors === 1 && p.depth >= 7) {
-    // One-floor homes get a bedroom corner behind a partition in the back of the living side.
+  if (bedroomCorner) {
     const bz1 = z0 + 2.7;
     const px = s < 0 ? doorX - 0.85 : doorX + 0.85;
     partitions.push({ floor: 0, a: [sideWall, bz1], b: [px, bz1], gap: s < 0 ? [px - 1.0, px - 0.1] : [px + 0.1, px + 1.0] });
@@ -299,11 +302,18 @@ export function planInterior(p: HouseParams): InteriorPlan {
   const corridor: Rect = [doorX - 0.75, z1 - 2.2, doorX + 0.75, z1 + 1];
   const stairRect: Rect | null = stairs ? [Math.min(stairs.xb, stairs.xt) - 0.9 * (s > 0 ? 1 : 0), stairs.z0, Math.max(stairs.xb, stairs.xt) + 0.9 * (s < 0 ? 1 : 0), stairs.z1 + 0.6] : null;
   const fullStair: Rect | null = stairs ? [Math.min(stairs.xb, stairs.xt, stairs.landing[0]), stairs.z0, Math.max(stairs.xb, stairs.xt, stairs.landing[2]), stairs.z1 + 0.15] : null;
+  const doorways: (Rect & { floor?: number })[] = partitions
+    .filter((pt) => pt.gap && pt.a[1] === pt.b[1])
+    .map((pt) => {
+      const g = pt.gap!;
+      return Object.assign([Math.min(g[0], g[1]), pt.a[1] - 0.8, Math.max(g[0], g[1]), pt.a[1] + 0.8] as Rect, { floor: pt.floor });
+    });
   const kept: Item[] = [];
   for (const it of items) {
     const r = footprint(it);
     if (r[0] < x0 - 0.01 || r[2] > x1 + 0.01 || r[1] < z0 - 0.01 || r[3] > z1 + 0.01) continue;
     if (!it.walkable && it.floor === 0 && overlaps(r, corridor)) continue;
+    if (!it.walkable && doorways.some((d) => d.floor === it.floor && overlaps(r, d))) continue;
     if (!it.walkable && stairRect && it.floor === 0 && overlaps(r, stairRect)) continue;
     if (fullStair && it.floor === 1 && overlaps(r, fullStair) && !it.walkable) continue;
     if (!it.walkable && kept.some((k) => k.floor === it.floor && !k.walkable && overlaps(footprint(k), r))) continue;
@@ -317,10 +327,12 @@ export function planInterior(p: HouseParams): InteriorPlan {
     const r = footprint(it);
     const pad = it.kind === "rug" ? 0 : 0.02;
     colliders[it.floor].push([r[0] - pad, r[1] - pad, r[2] + pad, r[3] + pad]);
-    if (it.kind === "diningTable" || it.kind === "island") {
-      const ex = it.kind === "island" ? 0.55 : 0.5;
-      colliders[it.floor].push([r[0] - 0.3, r[1] - ex, r[2] + 0.3, r[3] + ex]);
+    // Chairs sit around the dining table; island stools only line its front.
+    if (it.kind === "diningTable") {
+      const ends = (it.seats ?? 4) >= 6 ? 0.45 : 0;
+      colliders[it.floor].push([r[0] - ends, r[1] - 0.45, r[2] + ends, r[3] + 0.45]);
     }
+    if (it.kind === "island") colliders[it.floor].push([r[0], r[1], r[2], r[3] + 0.5]);
   }
   for (const pt of partitions) {
     const horiz = pt.a[1] === pt.b[1];
