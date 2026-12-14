@@ -24,8 +24,9 @@ export interface WalkState {
   running: boolean;
 }
 
-const R = 0.28;
+const R = 0.24;
 const ROBOT = "/models/robot.glb";
+const ROBOT_H = 1.25;
 const hit = (x: number, z: number, rs: Rect[], r = R) => rs.some((b) => x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r);
 
 export function outsideColliders(p: HouseParams): Rect[] {
@@ -89,25 +90,57 @@ export function stepPlayer(
   const st = plan.stairs;
   const lo = st ? Math.min(st.xb, st.xt) : 0, hi = st ? Math.max(st.xb, st.xt) : 0;
   const inStairs = (x: number, z: number) => !!st && x > lo && x < hi && z > st.z0 && z < st.z1;
-  const onStairs = inStairs(pos.x, pos.z);
-  const rail: Rect[] = st ? [[lo, st.z1 - 0.04, hi, st.z1 + 0.06]] : [];
-  const cols = onStairs ? rail : plan.colliders[s.level] ?? [];
+  const prog = (x: number) => (st ? THREE.MathUtils.clamp((x - st.xb) / (st.xt - st.xb), 0, 1) : 0);
+  const floorY = (level: number) => p.base + floorLift(p) + 0.02 + level * fh;
   const doorW = doorSize(p)[0];
   const inDoor = (x: number) => s.level === 0 && Math.abs(x - plan.doorX) < doorW / 2 - 0.12;
   const zMax = (x: number) => (inDoor(x) ? z1 + 0.6 : z1 - R);
 
+  if (st && inStairs(pos.x, pos.z)) {
+    // On the flight: stay between the wall and the side rail, except where the rail is open
+    // (bottom steps toward the ground floor, top steps toward the upper floor).
+    const nx = THREE.MathUtils.clamp(pos.x + dx, x0 + R, x1 - R);
+    const pr = prog(nx);
+    const openBottom = pr < prog(st.railFrom) - 0.02;
+    const openTop = pr > prog(st.guardTo) + 0.02;
+    let nz = Math.max(st.z0 + 0.15, pos.z + dz);
+    if (!openBottom && !openTop) nz = Math.min(nz, st.z1 - 0.15);
+    if (inStairs(nx, nz)) {
+      pos.x = nx;
+      pos.z = nz;
+      pos.y = floorY(0) + pr * fh;
+      return null;
+    }
+    // Stepping off the flight onto whichever floor is level with this end of it.
+    const level = pr > 0.5 ? 1 : 0;
+    const cols = plan.colliders[level] ?? [];
+    if (!hit(nx, nz, cols)) {
+      pos.x = nx;
+      pos.z = nz;
+    } else if (!hit(nx, pos.z, cols) && inStairs(nx, pos.z)) {
+      pos.x = nx;
+    }
+    if (!inStairs(pos.x, pos.z)) {
+      s.level = level;
+      pos.y = floorY(level);
+    } else {
+      pos.y = floorY(0) + prog(pos.x) * fh;
+    }
+    return null;
+  }
+
+  const cols = plan.colliders[s.level] ?? [];
   const nx = Math.min(x1 - R, Math.max(x0 + R, pos.x + dx));
-  if (!hit(nx, pos.z, cols, onStairs ? 0.15 : R) && (pos.z < z1 - R || inDoor(nx))) pos.x = nx;
-  const nz = Math.min(zMax(pos.x), Math.max(z0 + (onStairs ? 0.12 : R), pos.z + dz));
-  if (!hit(pos.x, nz, cols, onStairs ? 0.15 : R)) pos.z = nz;
+  if (!hit(nx, pos.z, cols) && (pos.z < z1 - R || inDoor(nx))) pos.x = nx;
+  const nz = Math.min(zMax(pos.x), Math.max(z0 + R, pos.z + dz));
+  if (!hit(pos.x, nz, cols)) pos.z = nz;
   if (pos.z > z1 + 0.15) return "exit";
 
   if (st && inStairs(pos.x, pos.z)) {
-    const prog = THREE.MathUtils.clamp((pos.x - st.xb) / (st.xt - st.xb), 0, 1);
-    pos.y = p.base + floorLift(p) + 0.02 + prog * fh;
+    pos.z = THREE.MathUtils.clamp(pos.z, st.z0 + 0.15, st.z1 - 0.15);
+    pos.y = floorY(0) + prog(pos.x) * fh;
   } else {
-    if (st && onStairs) s.level = pos.y - p.base - floorLift(p) > fh / 2 ? 1 : 0;
-    pos.y = p.base + floorLift(p) + 0.02 + s.level * fh;
+    pos.y = floorY(s.level);
   }
   return null;
 }
@@ -133,9 +166,19 @@ export function chaseCamera(
   const onStairs = !!stairBox && hit(s.pos.x, s.pos.z, [stairBox], 0);
   const camCols = onStairs ? [] : (plan.colliders[s.level] ?? []);
   const ceilY = onStairs ? plan.ceiling + lift0 - 0.25 : ceil;
+  // Over the flight, ride above the treads instead of passing through the solid steps.
+  const treadY = (x: number, z: number) =>
+    !st || !stairBox
+      ? -99
+      : hit(x, z, [st.landing], 0.15)
+        ? lift0 + p.floorHeight + 0.45
+        : hit(x, z, [stairBox], 0.15)
+          ? lift0 + THREE.MathUtils.clamp((x - st.xb) / (st.xt - st.xb), 0, 1) * p.floorHeight + 0.45
+          : -99;
   let dist = want;
   for (let t = 0.3; t <= want; t += 0.08) {
-    const x = target.x - fx * cp * t, z = target.z - fz * cp * t, y = target.y + sp * t;
+    const x = target.x - fx * cp * t, z = target.z - fz * cp * t;
+    const y = Math.max(target.y + sp * t, inside ? treadY(x, z) : -99);
     const blocked = inside
       ? x < x0 + 0.1 || x > x1 - 0.1 || z < z0 + 0.1 || z > z1 - 0.1 || y > ceilY || hit(x, z, camCols, 0.05)
       : y < 0.2 || hit(x, z, outside, 0.1);
@@ -145,7 +188,9 @@ export function chaseCamera(
     }
   }
   const lift = Math.max(0, want - dist) * 0.2;
-  out.set(target.x - fx * cp * dist, Math.min(target.y + sp * dist + lift, inside ? ceilY : 99), target.z - fz * cp * dist);
+  const cx = target.x - fx * cp * dist, cz = target.z - fz * cp * dist;
+  const cy = Math.max(target.y + sp * dist + lift, inside ? treadY(cx, cz) : -99);
+  out.set(cx, Math.min(cy, inside ? ceilY : 99), cz);
   return out;
 }
 
@@ -157,8 +202,8 @@ export function Robot({ state, visible, clock }: { state: MutableRefObject<WalkS
     m.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(m, true);
     const h = box.max.y - box.min.y || 1;
-    m.scale.setScalar(1.7 / h);
-    m.position.y = (-box.min.y * 1.7) / h;
+    m.scale.setScalar(ROBOT_H / h);
+    m.position.y = (-box.min.y * ROBOT_H) / h;
     m.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh) {
@@ -297,7 +342,7 @@ export function Walker({
     }
 
     // Camera.
-    const eye = firstPerson ? 1.55 : 1.45;
+    const eye = firstPerson ? 1.4 : 1.1;
     tmp.target.set(s.pos.x, s.pos.y + eye, s.pos.z);
     const cp = Math.cos(s.camPitch), sp = Math.sin(s.camPitch);
     const fx = Math.sin(s.camYaw), fz = Math.cos(s.camYaw);

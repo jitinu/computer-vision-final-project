@@ -61,6 +61,10 @@ export interface Stairs {
   /** Flat landing at the top, beyond xt. */
   landing: Rect;
   steps: number;
+  /** Ground-floor side rail starts here, leaving the bottom steps open from the front. */
+  railFrom: number;
+  /** Upstairs guard rail ends here, leaving the top steps open from the upper floor. */
+  guardTo: number;
 }
 
 export interface Hole {
@@ -185,7 +189,7 @@ export function planInterior(p: HouseParams): InteriorPlan {
     const xb = xt - s * run;
     const zs0 = z0, zs1 = z0 + 1.05;
     const land: Rect = s < 0 ? [x0, zs0, xt, zs1] : [xt, zs0, x1, zs1];
-    stairs = { xb, xt, z0: zs0, z1: zs1, landing: land, steps };
+    stairs = { xb, xt, z0: zs0, z1: zs1, landing: land, steps, railFrom: xb + s * 3 * tread, guardTo: xt - s * 0.6 };
     backUsedLiv = 1.05;
   }
 
@@ -330,10 +334,9 @@ export function planInterior(p: HouseParams): InteriorPlan {
     }
   }
   if (stairs) {
-    const lo = Math.min(stairs.xb, stairs.xt), hi = Math.max(stairs.xb, stairs.xt);
-    const rail: Rect = [lo, stairs.z1 - 0.04, hi, stairs.z1 + 0.06];
-    colliders[0].push(rail, stairs.landing, [stairs.xt - 0.05, stairs.z0, stairs.xt + 0.05, stairs.z1]);
-    colliders[1].push(rail, [stairs.xb - 0.06, stairs.z0, stairs.xb + 0.06, stairs.z1 + 0.06]);
+    const span = (a: number, b: number): Rect => [Math.min(a, b), stairs.z1 - 0.04, Math.max(a, b), stairs.z1 + 0.06];
+    colliders[0].push(span(stairs.railFrom, stairs.xt), stairs.landing, [stairs.xt - 0.05, stairs.z0, stairs.xt + 0.05, stairs.z1]);
+    colliders[1].push(span(stairs.xb, stairs.guardTo), [stairs.xb - 0.06, stairs.z0, stairs.xb + 0.06, stairs.z1 + 0.06]);
   }
 
   return {

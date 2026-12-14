@@ -354,8 +354,8 @@ function StairFlight({ p, plan, M }: { p: HouseParams; plan: InteriorPlan; M: IM
         );
       })}
       <mesh geometry={landGeo} material={M.wall} position={[(st.landing[0] + st.landing[2]) / 2, top / 2 - 0.02, zc]} castShadow receiveShadow />
-      <GlassRail a={st.xb} b={st.xt} y0={rise} y1={top} z={st.z1 + 0.03} M={M} />
-      <GlassRail a={Math.min(st.xb, st.xt)} b={Math.max(st.xb, st.xt)} y0={top} y1={top} z={st.z1 + 0.03} M={M} />
+      <GlassRail a={st.railFrom} b={st.xt} y0={rise + (top - rise) * ((st.railFrom - st.xb) / (st.xt - st.xb))} y1={top} z={st.z1 + 0.03} M={M} />
+      <GlassRail a={Math.min(st.xb, st.guardTo)} b={Math.max(st.xb, st.guardTo)} y0={top} y1={top} z={st.z1 + 0.03} M={M} />
       <group position={[st.xb, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
         <GlassRail a={-st.z1 - 0.03} b={-st.z0} y0={top} y1={top} z={0} M={M} />
       </group>
