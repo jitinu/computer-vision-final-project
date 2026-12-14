@@ -50,7 +50,7 @@ export default function HousePage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Your 3D house</h1>
-          <p className="mt-1 text-neutral-600">Drag to orbit, scroll to zoom, right-drag to pan.</p>
+          <p className="mt-1 text-neutral-600">Drag to orbit, scroll to zoom, right-drag to pan. Press Walk around as a character to explore it, inside and out.</p>
         </div>
         <div className="flex gap-2 text-sm">
           <Link href="/questionnaire" className="rounded-full border border-neutral-300 bg-white px-4 py-2 hover:bg-neutral-50">

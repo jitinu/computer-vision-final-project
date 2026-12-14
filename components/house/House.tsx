@@ -650,14 +650,15 @@ function plantsFor(p: HouseParams, doorT: number, frontOffset: number): PlantSpe
   return out;
 }
 
-function frontDepth(p: HouseParams) {
+export function frontDepth(p: HouseParams) {
   if (isStilted(p.style)) return stiltFrontDepth(p);
   if (platformMargin(p) > 0) return platformMargin(p);
   if (p.style === "mediterranean" || p.style === "victorian") return 2.6;
   return p.balcony && p.floors === 1 ? 2.2 : 0;
 }
 
-export function House({ p }: { p: HouseParams }) {
+/** `hideBuilding` drops the walls and roof (the furnished interior is drawn instead while walking inside). */
+export function House({ p, hideBuilding = false }: { p: HouseParams; hideBuilding?: boolean }) {
   const H = p.floors * p.floorHeight;
   const { openings } = useMemo(() => layoutOpenings(p), [p]);
   const frontDoor = openings.find((o) => o.face === "front" && o.kind === "door");
@@ -678,7 +679,7 @@ export function House({ p }: { p: HouseParams }) {
     <group>
       <Platform p={p} doorT={doorT} />
       <StiltBase p={p} doorT={doorT} />
-      <group position={[0, p.base, 0]}>
+      <group position={[0, p.base, 0]} visible={!hideBuilding}>
         <TBox size={[p.width, H, p.depth]} mat={wallMat} position={[0, H / 2, 0]} />
         {classicTrim && (
           <>
