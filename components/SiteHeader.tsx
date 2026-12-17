@@ -52,7 +52,7 @@ export function SiteHeader() {
               path.startsWith("/code") ? "bg-neutral-900 text-white" : "text-neutral-600 hover:bg-neutral-100"
             }`}
           >
-            Code
+            My code
           </Link>
           <DemoVideoButton />
         </div>
