@@ -46,6 +46,14 @@ export function SiteHeader() {
               );
             })}
           </nav>
+          <Link
+            href="/code"
+            className={`rounded-full px-3 py-1.5 text-sm transition ${
+              path.startsWith("/code") ? "bg-neutral-900 text-white" : "text-neutral-600 hover:bg-neutral-100"
+            }`}
+          >
+            Code
+          </Link>
           <DemoVideoButton />
         </div>
       </div>
